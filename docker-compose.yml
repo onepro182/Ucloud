@@ -1,4 +1,4 @@
-# Ping Cloud - Nextcloud + MariaDB + Redis + Jellyfin
+# Ucloud - Nextcloud + MariaDB + Redis + Jellyfin
 # Usage: cp .env.example .env ; nano .env ; docker compose up -d
 services:
   db:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ping Cloud installer - Ubuntu Server 24.04 / Debian 12. Run: sudo bash install.sh
+# Ucloud installer - Ubuntu Server 24.04 / Debian 12. Run: sudo bash install.sh
 set -euo pipefail
 [ "$EUID" -eq 0 ] || { echo "Run with sudo"; exit 1; }
 apt-get update && apt-get -y upgrade
@@ -17,7 +17,7 @@ ufw --force enable
 sed -i 's/^#\?HandleLidSwitch=.*/HandleLidSwitch=ignore/' /etc/systemd/logind.conf
 systemctl restart systemd-logind || true
 # Stack
-mkdir -p /srv/pingcloud/{db,nextcloud,jellyfin/config,jellyfin/cache,media,backup}
+mkdir -p /srv/ucloud/{db,nextcloud,jellyfin/config,jellyfin/cache,media,backup}
 cd "$(dirname "$0")"
 [ -f .env ] || { cp .env.example .env; echo "Edit .env (passwords!) then rerun: sudo bash install.sh"; exit 0; }
 docker compose up -d
