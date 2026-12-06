@@ -46,6 +46,39 @@ public class UcloudMediaPlugin extends Plugin {
     doList(call);
   }
 
+  @PluginMethod
+  public void listBuckets(PluginCall call) {
+    if (!granted()) { requestAllPermissions(call, "permDone"); return; }
+    doBuckets(call);
+  }
+
+  private void doBuckets(PluginCall call) {
+    try {
+      Uri uri = MediaStore.Files.getContentUri("external");
+      String[] proj = new String[] { MediaStore.MediaColumns.BUCKET_DISPLAY_NAME };
+      String sel = MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (?,?)";
+      String[] args = new String[] {
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE),
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+      };
+      Cursor c = getContext().getContentResolver().query(uri, proj, sel, args, null);
+      HashMap<String, Integer> counts = new HashMap<>();
+      if (c != null) {
+        while (c.moveToNext()) {
+          String b = c.getString(0); if (b == null || b.length() == 0) b = "Autres";
+          counts.put(b, counts.containsKey(b) ? counts.get(b) + 1 : 1);
+        }
+        c.close();
+      }
+      JSArray out = new JSArray();
+      for (Map.Entry<String, Integer> e : counts.entrySet()) {
+        JSObject o = new JSObject(); o.put("bucket", e.getKey()); o.put("count", e.getValue()); out.put(o);
+      }
+      JSObject r = new JSObject(); r.put("buckets", out);
+      call.resolve(r);
+    } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); }
+  }
+
   private void doList(PluginCall call) {
     try {
       int limit = call.getInt("limit", 5000);

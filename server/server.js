@@ -61,6 +61,18 @@ const server = http.createServer(async (req, res) => {
       if (!u || hashPw(password || '', u.salt) !== u.hash) return json(res, 401, { error: 'bad credentials' });
       return json(res, 200, { token: newToken(u.id) });
     }
+    if (url.pathname === '/api/thumb-upload' && req.method === 'PUT') {
+      const uidT = userFrom(req, url); if (!uidT) return json(res, 401, { error: 'login required' });
+      const id = Number(url.searchParams.get('id')) || 0;
+      const own = db.prepare('SELECT id FROM items WHERE id=? AND user_id=?').get(id, uidT);
+      if (!own) return json(res, 404, { error: 'no such item' });
+      const tmp = path.join(DATA, 'tmp-' + crypto.randomBytes(6).toString('hex'));
+      const out = fs.createWriteStream(tmp); let size = 0;
+      await new Promise((ok, ko) => { req.on('data', c => { size += c.length; if (size > 3e6) req.destroy(); }); req.pipe(out); out.on('finish', ok); out.on('error', ko); req.on('error', ko); });
+      fs.mkdirSync(path.join(FILES, 'thumbs'), { recursive: true });
+      fs.renameSync(tmp, path.join(FILES, 'thumbs', id + '.jpg'));
+      return json(res, 200, { ok: true });
+    }
     if (url.pathname.startsWith('/api/')) {
       const uid = userFrom(req, url);
       if (!uid) return json(res, 401, { error: 'login required' });
@@ -81,7 +93,7 @@ const server = http.createServer(async (req, res) => {
         for (const o of db.prepare('SELECT id,path,taken FROM items WHERE user_id=? AND name=?').all(uid, name)) {
           let bad = o.taken === taken;
           if (!bad) { try { const fd = fs.openSync(path.join(FILES, o.path), 'r'); const b = Buffer.alloc(2); fs.readSync(fd, b, 0, 2, 0); fs.closeSync(fd); bad = b[0] === 0x2d && b[1] === 0x2d; } catch {} }
-          if (bad) { try { fs.unlinkSync(path.join(FILES, o.path)); } catch {} db.prepare('DELETE FROM items WHERE id=?').run(o.id); }
+          if (bad) { try { fs.unlinkSync(path.join(FILES, o.path)); } catch {} try { fs.unlinkSync(path.join(FILES, 'thumbs', o.id + '.jpg')); } catch {} db.prepare('DELETE FROM items WHERE id=?').run(o.id); }
         }
         const rel = path.join(String(uid), new Date(taken).toISOString().slice(0, 7));
         fs.mkdirSync(path.join(FILES, rel), { recursive: true });
@@ -103,6 +115,17 @@ const server = http.createServer(async (req, res) => {
         const rows = db.prepare(`SELECT id,name,kind,mime,size,taken,uploaded FROM items WHERE user_id=? AND taken<? ${kind === 'document' ? "AND kind IN ('document','file')" : kind ? 'AND kind=?' : ''} ORDER BY taken DESC LIMIT 200`)
           .all(...(kind && kind !== 'document' ? [uid, before, kind] : [uid, before]));
         return json(res, 200, { items: rows });
+      }
+      const tm = url.pathname.match(/^\/api\/thumb\/(\d+)$/);
+      if (tm && req.method === 'GET') { // small cached thumbnail; falls back to the full file
+        const it = db.prepare('SELECT * FROM items WHERE id=? AND user_id=?').get(Number(tm[1]), uid);
+        if (!it) return json(res, 404, { error: 'not found' });
+        const tp = path.join(FILES, 'thumbs', it.id + '.jpg');
+        if (fs.existsSync(tp)) { res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' }); return fs.createReadStream(tp).pipe(res); }
+        const full = path.join(FILES, it.path);
+        if (!fs.existsSync(full)) return json(res, 404, { error: 'not found' });
+        res.writeHead(200, { 'content-type': it.mime, 'cache-control': 'private, max-age=86400' });
+        return fs.createReadStream(full).pipe(res);
       }
       const m = url.pathname.match(/^\/api\/file\/(\d+)$/);
       if (m && req.method === 'GET') { // streams with Range support (video seeking)

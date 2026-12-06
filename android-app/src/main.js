@@ -77,6 +77,29 @@ async function uploadPath(path, name, taken) {
   const res = await FileTransfer.uploadFile({ url: S + '/api/upload?name=' + encodeURIComponent(name) + '&taken=' + taken, path: p, method: 'PUT',
     headers: { authorization: 'Bearer ' + T, 'Content-Type': 'application/octet-stream' } });
   if (String(res.responseCode) !== '200') throw new Error('HTTP ' + res.responseCode);
+  try { return JSON.parse(res.response || '{}'); } catch { return {}; }
+}
+// Small JPEG thumbnail made on the phone (server stores it next to the item for a fast grid).
+function makeThumb(path) {
+  return new Promise((ok, ko) => {
+    const img = new Image();
+    img.onload = () => {
+      const sc = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * sc)); c.height = Math.max(1, Math.round(img.naturalHeight * sc));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? ok(b) : ko(new Error('thumb')), 'image/jpeg', 0.72);
+    };
+    img.onerror = () => ko(new Error('img'));
+    img.src = window.Capacitor.convertFileSrc('file://' + path);
+  });
+}
+async function thumbUpload(id, blob) {
+  await new Promise((ok, ko) => {
+    const x = new XMLHttpRequest(); x.open('PUT', S + '/api/thumb-upload?id=' + id);
+    x.setRequestHeader('authorization', 'Bearer ' + T); x.setRequestHeader('content-type', 'image/jpeg');
+    x.onload = () => x.status === 200 ? ok() : ko(new Error('HTTP ' + x.status)); x.onerror = ko; x.send(blob);
+  });
 }
 async function chosenAlbums() { try { return JSON.parse(await get('albums') || '[]'); } catch { return []; } }
 // Native gallery access (own plugin: the community Media plugin has no Android getMedias).
@@ -88,7 +111,7 @@ async function syncOn() { return (await get('syncOn')) !== '0'; }
 async function autoUpdOn() { return (await get('autoUpd')) !== '0'; }
 async function doneSet() {
   const forUrl = await get('doneFor');
-  if (forUrl !== S + '#3') { await set('done', '[]'); await set('doneFor', S + '#3'); return new Set(); }
+  if (forUrl !== S + '#4') { await set('done', '[]'); await set('doneFor', S + '#4'); return new Set(); }
   try { return new Set(JSON.parse((await get('done')) || '[]')); } catch { return new Set(); }
 }
 function hhmm() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
@@ -134,13 +157,17 @@ async function renderSettings(el) {
   $('st_out').onclick = () => ctxRef.onLogout();
   paintT(); paintU();
   try {
-    const medias = await listMedia();
-    const counts = {};
-    for (const m of medias) { const b = m.bucket || 'Autres'; counts[b] = (counts[b] || 0) + 1; }
-    const albums = Object.keys(counts).sort();
     const chosen = new Set((await chosenAlbums()).map(a => a.identifier));
     const fl = $('st_folders'); if (!fl) return;
-    fl.innerHTML = albums.length ? albums.map(b => '<label><input type="checkbox" data-b="' + esc(b).replace(/"/g, '') + '" ' + (chosen.has(b) ? 'checked' : '') + '> ' + esc(b) + ' <span style="color:#9fb3ff;font-size:12px">(' + counts[b] + ')</span></label>').join('') : 'Aucune photo trouvée';
+    const paintFolders = (counts) => {
+      const albums = Object.keys(counts).sort();
+      fl.innerHTML = albums.length ? albums.map(b => '<label><input type="checkbox" data-b="' + esc(b).replace(/"/g, '') + '" ' + (chosen.has(b) ? 'checked' : '') + '> ' + esc(b) + ' <span style="color:#9fb3ff;font-size:12px">(' + counts[b] + ')</span></label>').join('') : 'Aucune photo trouvée';
+    };
+    try { const c = JSON.parse((await get('buckets')) || '{}'); if (Object.keys(c).length) paintFolders(c); } catch (e) {}
+    const r = await mediaPlugin().listBuckets();
+    const counts = {}; for (const b of (r.buckets || [])) counts[b.bucket || 'Autres'] = b.count;
+    await set('buckets', JSON.stringify(counts));
+    if (!$('st_folders')) return; paintFolders(counts);
     fl.querySelectorAll('input').forEach(cb => cb.onchange = async () => {
       const sel = [...fl.querySelectorAll('input:checked')].map(c => ({ identifier: c.dataset.b, name: c.dataset.b }));
       await set('albums', JSON.stringify(sel));
@@ -180,8 +207,9 @@ async function syncNow(manual) {
     for (const m of todo) {
       say('Sync: ' + (okc + fail + 1) + '/' + total + '...');
       try {
-        await uploadPath(m.path, m.name || 'media', m.taken || Date.now());
+        const r = await uploadPath(m.path, m.name || 'media', m.taken || Date.now());
         done.add(m.path + '|' + m.taken); okc++; if (okc % 5 === 0) await set('done', JSON.stringify([...done]));
+        if (r && r.id && m.mime && String(m.mime).startsWith('image/')) { try { const b = await makeThumb(m.path); await thumbUpload(r.id, b); } catch (e) {} }
       } catch (e) { fail++; lastErr = (m.name || '?') + ': ' + (e.message || e); }
     }
     await set('done', JSON.stringify([...done]));
