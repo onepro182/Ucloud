@@ -1,0 +1,11 @@
+{
+  "name": "Ucloud TEST",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+  "forwardPorts": [8080, 8096],
+  "portsAttributes": {
+    "8080": { "label": "Nextcloud", "onAutoForward": "notify" },
+    "8096": { "label": "Jellyfin", "onAutoForward": "notify" }
+  },
+  "postStartCommand": "bash dev/start.sh"
+}

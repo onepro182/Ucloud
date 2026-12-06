@@ -28,3 +28,9 @@ Serveur cloud maison (Nextcloud + Jellyfin) sur un PC Linux toujours allumé. Gr
 - Photos: Google Photos = Takeout manuel seulement. iCloud Photos = `icloudpd` (sens unique). Pour les photos installer Immich plus tard.
 - Fichiers: Google Drive <-> serveur avec rclone bisync. iCloud Drive: pas de solution propre.
 - Non testé sur machine réelle.
+
+## Test en ligne (GitHub Codespaces, gratuit, sans carte)
+1. Sur ce repo: bouton vert Code > Codespaces > Create codespace on main (plan gratuit: 120 h-coeur/mois = 60 h en 2 coeurs, 15 Go).
+2. Attendre ~3 min. Onglet PORTS: ouvrir 8080 (Nextcloud, admin / UcloudTest-2026), 8096 (Jellyfin).
+3. Pour tester l'app téléphone: clic droit sur le port 8080 > Port Visibility > Public, copier l'URL https, la mettre dans l'app Nextcloud.
+4. Arrêter le codespace quand fini (sinon il consomme les heures). Test seulement: ne rien y mettre de sensible.
