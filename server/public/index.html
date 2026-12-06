@@ -1,0 +1,44 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json"><title>Ucloud</title>
+<style>
+:root{color-scheme:dark}body{margin:0;font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8}
+header{position:sticky;top:0;background:#111936;padding:10px 14px;display:flex;gap:8px;align-items:center;z-index:2}
+header b{flex:1;font-size:18px}button,label.btn{background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px}
+button.t{background:#222c55}button.t.on{background:#3b6cff}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:3px;padding:3px}
+.c{position:relative;aspect-ratio:1;background:#1a2244;overflow:hidden}.c img,.c video{width:100%;height:100%;object-fit:cover}
+.c .b{position:absolute;bottom:2px;right:4px;font-size:11px;background:#000a;padding:1px 5px;border-radius:4px}
+.doc{display:flex;align-items:center;justify-content:center;height:100%;font-size:12px;padding:6px;text-align:center;word-break:break-all}
+#login{max-width:320px;margin:60px auto;display:flex;flex-direction:column;gap:10px;padding:16px}input{padding:10px;border-radius:8px;border:0;font-size:16px}
+#view{position:fixed;inset:0;background:#000e;display:none;align-items:center;justify-content:center;z-index:5}#view img,#view video{max-width:100%;max-height:100%}
+#msg{padding:6px 14px;font-size:13px;color:#9fb3ff}
+</style></head><body>
+<div id="login"><h2>Ucloud</h2><input id="u" placeholder="Nom"><input id="p" type="password" placeholder="Mot de passe (8+)">
+<button onclick="auth('login')">Connexion</button><button class="t" onclick="auth('register')">Créer le compte</button><div id="err"></div></div>
+<div id="app" style="display:none"><header><b>Ucloud</b>
+<button class="t on" data-k="">Tout</button><button class="t" data-k="photo">Photos</button><button class="t" data-k="video">Vidéos</button><button class="t" data-k="document">Docs</button>
+<label class="btn">+<input id="up" type="file" multiple accept="image/*,video/*,application/pdf" hidden></label>
+<label class="btn">Scan<input id="sc" type="file" accept="image/*" capture="environment" hidden></label></header>
+<div id="msg"></div><div id="grid"></div></div>
+<div id="view" onclick="this.style.display='none';this.innerHTML=''"></div>
+<script>
+let T=localStorage.t||'',K='';const $=i=>document.getElementById(i);
+async function auth(a){const r=await fetch('/api/'+a,{method:'POST',body:JSON.stringify({name:$('u').value,password:$('p').value})});const j=await r.json();
+ if(j.token){T=localStorage.t=j.token;start()}else $('err').textContent=j.error}
+const H=()=>({authorization:'Bearer '+T});
+async function load(){const r=await fetch('/api/items'+(K?'?kind='+K:''),{headers:H()});if(r.status==401){localStorage.t='';return location.reload()}
+ const {items}=await r.json();$('grid').innerHTML='';
+ for(const it of items){const d=document.createElement('div');d.className='c';const src='/api/file/'+it.id+'?token='+T;
+  if(it.kind=='photo')d.innerHTML='<img loading=lazy src="'+src+'">';
+  else if(it.kind=='video')d.innerHTML='<video preload=metadata src="'+src+'#t=0.1"></video><span class=b>▶</span>';
+  else d.innerHTML='<div class=doc>'+it.name.replace(/</g,'')+'</div>';
+  d.onclick=()=>{const v=$('view');v.style.display='flex';v.innerHTML=it.kind=='photo'?'<img src="'+src+'">':it.kind=='video'?'<video controls autoplay src="'+src+'" onclick="event.stopPropagation()"></video>':'<iframe style="width:100%;height:100%;background:#fff" src="'+src+'"></iframe>'};
+  $('grid').appendChild(d)}}
+async function send(files,kind){for(const f of files){$('msg').textContent='Envoi '+f.name+'...';
+ await fetch('/api/upload?name='+encodeURIComponent(f.name)+'&taken='+(f.lastModified||Date.now())+(kind?'&kind='+kind:''),{method:'PUT',headers:{...H(),'content-type':f.type||'application/octet-stream'},body:f})}
+ $('msg').textContent='Terminé';load()}
+$('up').onchange=e=>send(e.target.files);$('sc').onchange=e=>send(e.target.files,'document');
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{K=b.dataset.k;document.querySelectorAll('[data-k]').forEach(x=>x.classList.toggle('on',x==b));load()});
+function start(){$('login').style.display='none';$('app').style.display='block';load()}
+if(T)start();
+</script></body></html>

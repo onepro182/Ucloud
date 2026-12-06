@@ -1,11 +1,7 @@
 {
   "name": "Ucloud TEST",
-  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
-  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
-  "forwardPorts": [8080, 8096],
-  "portsAttributes": {
-    "8080": { "label": "Nextcloud", "onAutoForward": "notify" },
-    "8096": { "label": "Jellyfin", "onAutoForward": "notify" }
-  },
-  "postStartCommand": "bash dev/start.sh"
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "forwardPorts": [8090],
+  "portsAttributes": { "8090": { "label": "Ucloud", "onAutoForward": "openBrowser" } },
+  "postStartCommand": "cd server && (nohup node server.js > /tmp/ucloud.log 2>&1 &)"
 }

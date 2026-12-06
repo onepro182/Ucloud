@@ -1,0 +1,118 @@
+// Ucloud server: zero dependencies, Node >= 22.13. Backup-style storage: clients can ADD, never delete.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+
+const __dir = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT || 8090);
+const DATA = process.env.UCLOUD_DATA || path.join(__dir, 'data');
+const FILES = path.join(DATA, 'files');
+fs.mkdirSync(FILES, { recursive: true });
+const db = new DatabaseSync(path.join(DATA, 'ucloud.db'));
+db.exec(`
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT UNIQUE, salt TEXT, hash TEXT);
+CREATE TABLE IF NOT EXISTS tokens(token TEXT PRIMARY KEY, user_id INTEGER, created INTEGER);
+CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, user_id INTEGER, sha TEXT, name TEXT, kind TEXT,
+  mime TEXT, size INTEGER, taken INTEGER, uploaded INTEGER, path TEXT, UNIQUE(user_id, sha));
+CREATE INDEX IF NOT EXISTS idx_items ON items(user_id, taken);
+`);
+const MIME = { '.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.gif':'image/gif','.webp':'image/webp','.heic':'image/heic',
+  '.mp4':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.pdf':'application/pdf' };
+const kindOf = (mime, name) => mime.startsWith('image/') ? 'photo' : mime.startsWith('video/') ? 'video'
+  : (/scan|doc/i.test(name) || mime === 'application/pdf') ? 'document' : 'file';
+const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+const readBody = (req, limit = 1e6) => new Promise((ok, ko) => { let b = ''; req.on('data', c => { b += c; if (b.length > limit) { ko(new Error('big')); req.destroy(); } }); req.on('end', () => ok(b)); req.on('error', ko); });
+
+// First account can be created freely; after that, only with the invite code (UCLOUD_INVITE).
+function userFrom(req, url) {
+  const h = req.headers.authorization || '';
+  const t = h.startsWith('Bearer ') ? h.slice(7) : url.searchParams.get('token');
+  if (!t) return null;
+  const r = db.prepare('SELECT user_id FROM tokens WHERE token=?').get(t);
+  return r ? r.user_id : null;
+}
+const newToken = uid => { const t = crypto.randomBytes(32).toString('hex'); db.prepare('INSERT INTO tokens VALUES(?,?,?)').run(t, uid, Date.now()); return t; };
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname === '/api/register' && req.method === 'POST') {
+      const { name, password, invite } = JSON.parse(await readBody(req));
+      if (!name || !password || password.length < 8) return json(res, 400, { error: 'name + password (8+) required' });
+      const n = db.prepare('SELECT count(*) c FROM users').get().c;
+      if (n > 0 && (!process.env.UCLOUD_INVITE || invite !== process.env.UCLOUD_INVITE)) return json(res, 403, { error: 'registration closed' });
+      const salt = crypto.randomBytes(16).toString('hex');
+      try { const r = db.prepare('INSERT INTO users(name,salt,hash) VALUES(?,?,?)').run(name, salt, hashPw(password, salt));
+        return json(res, 200, { token: newToken(Number(r.lastInsertRowid)) }); }
+      catch { return json(res, 409, { error: 'name taken' }); }
+    }
+    if (url.pathname === '/api/login' && req.method === 'POST') {
+      const { name, password } = JSON.parse(await readBody(req));
+      const u = db.prepare('SELECT * FROM users WHERE name=?').get(name || '');
+      if (!u || hashPw(password || '', u.salt) !== u.hash) return json(res, 401, { error: 'bad credentials' });
+      return json(res, 200, { token: newToken(u.id) });
+    }
+    if (url.pathname.startsWith('/api/')) {
+      const uid = userFrom(req, url);
+      if (!uid) return json(res, 401, { error: 'login required' });
+      // Upload: PUT /api/upload?name=IMG.jpg&taken=<ms>&kind=document  body = raw bytes. Idempotent by SHA-256.
+      if (url.pathname === '/api/upload' && req.method === 'PUT') {
+        const name = path.basename(url.searchParams.get('name') || 'file');
+        const ext = path.extname(name).toLowerCase();
+        const mime = req.headers['content-type'] && req.headers['content-type'] !== 'application/octet-stream' ? req.headers['content-type'] : (MIME[ext] || 'application/octet-stream');
+        const tmp = path.join(DATA, 'tmp-' + crypto.randomBytes(6).toString('hex'));
+        const hash = crypto.createHash('sha256'); let size = 0;
+        const out = fs.createWriteStream(tmp);
+        await new Promise((ok, ko) => { req.on('data', c => { hash.update(c); size += c.length; }); req.pipe(out); out.on('finish', ok); out.on('error', ko); req.on('error', ko); });
+        const sha = hash.digest('hex');
+        const dup = db.prepare('SELECT id FROM items WHERE user_id=? AND sha=?').get(uid, sha);
+        if (dup) { fs.unlinkSync(tmp); return json(res, 200, { id: dup.id, duplicate: true }); }
+        const taken = Number(url.searchParams.get('taken')) || Date.now();
+        const rel = path.join(String(uid), new Date(taken).toISOString().slice(0, 7));
+        fs.mkdirSync(path.join(FILES, rel), { recursive: true });
+        const final = path.join(rel, sha.slice(0, 8) + '_' + name);
+        fs.renameSync(tmp, path.join(FILES, final));
+        const kind = url.searchParams.get('kind') || kindOf(mime, name);
+        const r = db.prepare('INSERT INTO items(user_id,sha,name,kind,mime,size,taken,uploaded,path) VALUES(?,?,?,?,?,?,?,?,?)').run(uid, sha, name, kind, mime, size, taken, Date.now(), final);
+        return json(res, 200, { id: Number(r.lastInsertRowid), duplicate: false });
+      }
+      if (url.pathname === '/api/exists' && req.method === 'POST') { // client asks which hashes are already stored
+        const { shas } = JSON.parse(await readBody(req, 5e6));
+        const have = (shas || []).filter(s => db.prepare('SELECT 1 FROM items WHERE user_id=? AND sha=?').get(uid, s));
+        return json(res, 200, { have });
+      }
+      if (url.pathname === '/api/items' && req.method === 'GET') {
+        const kind = url.searchParams.get('kind');
+        const before = Number(url.searchParams.get('before')) || 9e15;
+        const rows = db.prepare(`SELECT id,name,kind,mime,size,taken FROM items WHERE user_id=? AND taken<? ${kind ? 'AND kind=?' : ''} ORDER BY taken DESC LIMIT 200`)
+          .all(...(kind ? [uid, before, kind] : [uid, before]));
+        return json(res, 200, { items: rows });
+      }
+      const m = url.pathname.match(/^\/api\/file\/(\d+)$/);
+      if (m && req.method === 'GET') { // streams with Range support (video seeking)
+        const it = db.prepare('SELECT * FROM items WHERE id=? AND user_id=?').get(Number(m[1]), uid);
+        if (!it) return json(res, 404, { error: 'not found' });
+        const full = path.join(FILES, it.path); const size = fs.statSync(full).size;
+        const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+        const hdr = { 'content-type': it.mime, 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=86400' };
+        if (rg) { const s = rg[1] ? Number(rg[1]) : 0; const e = rg[2] ? Math.min(Number(rg[2]), size - 1) : size - 1;
+          res.writeHead(206, { ...hdr, 'content-range': `bytes ${s}-${e}/${size}`, 'content-length': e - s + 1 });
+          return fs.createReadStream(full, { start: s, end: e }).pipe(res); }
+        res.writeHead(200, { ...hdr, 'content-length': size }); return fs.createReadStream(full).pipe(res);
+      }
+      // NOTE: there is intentionally NO delete endpoint (backup mode: deleting on the phone never deletes here).
+      return json(res, 404, { error: 'unknown route' });
+    }
+    // static web UI
+    const f = url.pathname === '/' ? 'index.html' : path.basename(url.pathname);
+    const p = path.join(__dir, 'public', f);
+    if (!fs.existsSync(p)) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.json') ? 'application/json' : 'text/html; charset=utf-8' });
+    fs.createReadStream(p).pipe(res);
+  } catch (e) { json(res, 500, { error: String(e.message || e) }); }
+});
+server.listen(PORT, '0.0.0.0', () => console.log(`Ucloud server on :${PORT}, data in ${DATA}`));
