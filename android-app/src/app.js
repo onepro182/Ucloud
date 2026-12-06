@@ -30,6 +30,7 @@ export function mountApp(ctx) {
     let r; try { r = await fetch(base + '/api/items', { headers: H() }); } catch (e) { say('Serveur injoignable'); return; }
     if (r.status === 401) { ctx.onLogout(); return; }
     const j = await r.json(); items = j.items || [];
+    try { localStorage.setItem('itemsCache', JSON.stringify(items.slice(0, 200))); } catch (e) {}
     if (V !== 'prefs') render();
   }
   const mediaItems = () => items.filter(i => i.kind === 'photo' || i.kind === 'video');
@@ -72,7 +73,7 @@ export function mountApp(ctx) {
   root.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
     V = b.dataset.v; root.querySelectorAll('.nav button').forEach(x => x.classList.toggle('on', x === b));
     $('fab').style.display = V === 'prefs' ? 'none' : 'block';
-    if (V === 'prefs') render(); else load();
+    render();
   });
   function open(it) {
     const v = document.getElementById('view'); v.style.display = 'flex';
@@ -105,5 +106,6 @@ export function mountApp(ctx) {
   $('fabm').querySelector('[data-a="up"]').onclick = () => { $('fabm').style.display = 'none'; $('up').click(); };
   $('fabm').querySelector('[data-a="scan"]').onclick = () => { $('fabm').style.display = 'none'; openScanner($('scanroot'), { onSave: async (blob, name) => { await putBlob(blob, name, Date.now(), 'document'); say('Scan PDF enregistré: ' + name); load(); } }); };
   $('up').onchange = e => { sendFiles(e.target.files); e.target.value = ''; };
+  try { const c = JSON.parse(localStorage.getItem('itemsCache') || '[]'); if (c.length) { items = c; render(); } } catch (e) {}
   load();
 }
