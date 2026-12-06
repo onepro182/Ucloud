@@ -2,22 +2,52 @@
 import { Media } from '@capacitor-community/media';
 import { FileTransfer } from '@capacitor/file-transfer';
 import { Preferences } from '@capacitor/preferences';
+import { Browser } from '@capacitor/browser';
 import { mountApp } from './app.js';
+
+const VERSION = 3; // bump on each release; also publish /version.json
+const CONF = 'https://ucloud-dl.pages.dev';
+const BAKED = 'https://shakira-therapy-facts-code.trycloudflare.com';
 
 const $ = i => document.getElementById(i);
 const get = async k => (await Preferences.get({ key: k })).value || '';
 const set = (k, v) => Preferences.set({ key: k, value: v });
 let S = '', T = '', busy = false, ctxRef = null;
 
+async function ok(url) { try { const c = new AbortController(); setTimeout(() => c.abort(), 7000); const r = await fetch(url + '/api/items', { signal: c.signal }); return r.status === 401 || r.status === 200; } catch { return false; } }
+// Order: manual override (Avancé) > address published in server.json > last working > baked-in.
+async function resolveServer() {
+  const cands = [];
+  const ov = (await get('override')).replace(/\/+$/, ''); if (ov) cands.push(ov);
+  try { const r = await fetch(CONF + '/server.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json(); if (j.url) cands.push(j.url); } catch {}
+  const last = await get('srv'); if (last) cands.push(last); cands.push(BAKED);
+  const tried = [];
+  for (const c of [...new Set(cands)]) { if (await ok(c)) { await set('srv', c); return { url: c }; } tried.push(c); }
+  return { url: '', tried };
+}
 async function auth(kind) {
-  S = $('srv').value.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//.test(S)) { $('err').textContent = 'Adresse invalide'; return; }
+  $('err').textContent = 'Connexion...';
+  const ov = $('srv').value.trim(); if (ov) await set('override', ov); 
+  const r0 = await resolveServer();
+  if (!r0.url) { $('err').textContent = 'Serveur injoignable. Essayé: ' + (r0.tried || []).join(', ') + ' (le serveur est peut-être éteint, réessaie dans 1 min)'; return; }
+  S = r0.url;
   try {
     const r = await fetch(S + '/api/' + kind, { method: 'POST', body: JSON.stringify({ name: $('u').value, password: $('p').value }) });
     const j = await r.json();
     if (!j.token) { $('err').textContent = j.error || 'Erreur'; return; }
-    T = j.token; await set('srv', S); await set('tok', T); start();
-  } catch (e) { $('err').textContent = 'Serveur injoignable: ' + e.message; }
+    T = j.token; await set('tok', T); start();
+  } catch (e) { $('err').textContent = 'Erreur réseau: ' + (e && e.message || e) + ' (' + S + ')'; }
+}
+async function checkUpdate() {
+  try {
+    const j = await (await fetch(CONF + '/version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (j.version > VERSION) {
+      const v = $('view'); v.style.display = 'flex'; v.onclick = null;
+      v.innerHTML = '<div style="background:#111936;padding:20px;border-radius:12px;width:85%;text-align:center"><b>Nouvelle version ' + j.version + '</b><p>' + (j.notes || '').replace(/</g, '') + '</p><button id="upn" style="background:#1f9d55;color:#fff;border:0;border-radius:8px;padding:10px 16px">Mettre à jour</button> <button id="upl" style="background:#444;color:#fff;border:0;border-radius:8px;padding:10px 16px">Plus tard</button></div>';
+      $('upn').onclick = () => { Browser.open({ url: CONF + '/u/Ucloud.apk' }); };
+      $('upl').onclick = () => { v.style.display = 'none'; v.innerHTML = ''; };
+    }
+  } catch {}
 }
 async function uploadPath(path, name, taken) {
   const res = await FileTransfer.uploadFile({ url: S + '/api/upload?name=' + encodeURIComponent(name) + '&taken=' + taken, path, method: 'PUT', chunkedMode: true,
@@ -62,7 +92,7 @@ async function syncNow() {
   busy = false;
 }
 function start() {
-  $('login').style.display = 'none'; $('app').style.display = 'block';
+  $('login').style.display = 'none'; $('app').style.display = 'block'; checkUpdate();
   mountApp({ base: S, token: T, onLogout: async () => { await set('tok', ''); location.reload(); },
     extra(el, ctx) { ctxRef = ctx;
       el.innerHTML = '<button id="fold">Dossiers</button> <button id="sync">Sync</button> ';
@@ -71,4 +101,8 @@ function start() {
       syncNow(); setInterval(syncNow, 10 * 60 * 1000); } });
 }
 $('bl').onclick = () => auth('login'); $('br').onclick = () => auth('register');
-(async () => { S = await get('srv'); T = await get('tok'); if (S) $('srv').value = S; if (S && T) start(); })();
+(async () => {
+  T = await get('tok'); $('srv').value = await get('override');
+  if (T) { $('err').textContent = 'Connexion au serveur...'; const r = await resolveServer(); if (r.url) { S = r.url; start(); } else { $('err').textContent = 'Serveur injoignable (' + (r.tried || []).join(', ') + '). Réessaie dans 1 min.'; setTimeout(() => location.reload(), 30000); checkUpdate(); } }
+  else checkUpdate();
+})();

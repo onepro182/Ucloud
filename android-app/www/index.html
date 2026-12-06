@@ -13,8 +13,8 @@ button.t{background:#222c55}button.t.on{background:#3b6cff}label.btn{background:
 #view{position:fixed;inset:0;background:#000e;display:none;align-items:center;justify-content:center;z-index:5}#view img,#view video{max-width:100%;max-height:100%}
 #msg{padding:6px 14px;font-size:13px;color:#9fb3ff}
 </style></head><body>
-<div id="login"><h2>Ucloud</h2><input id="srv" placeholder="Adresse du serveur (https://... ou http://IP:8090)" autocapitalize="none"><input id="u" placeholder="Nom" autocapitalize="none"><input id="p" type="password" placeholder="Mot de passe (8+)">
-<button id="bl">Connexion</button><button class="t" id="br">Créer le compte</button><div id="err"></div></div>
+<div id="login"><h2>Ucloud</h2><input id="u" placeholder="Nom" autocapitalize="none"><input id="p" type="password" placeholder="Mot de passe (8+)">
+<button id="bl">Connexion</button><button class="t" id="br">Créer le compte</button><div id="err"></div><details style="font-size:13px"><summary>Avancé</summary><input id="srv" placeholder="Adresse du serveur (laisser vide = automatique)" autocapitalize="none" style="width:100%;box-sizing:border-box;margin-top:6px"></details></div>
 <div id="app" style="display:none"></div>
 <div id="view"></div>
 <script src="app.js"></script></body></html>
