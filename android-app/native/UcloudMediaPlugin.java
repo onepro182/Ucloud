@@ -64,10 +64,12 @@ public class UcloudMediaPlugin extends Plugin {
     try {
       Uri uri = MediaStore.Files.getContentUri("external");
       String[] proj = new String[] { MediaStore.MediaColumns.BUCKET_DISPLAY_NAME };
-      String sel = MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (?,?)";
+      String sel = "(" + MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (?,?,?) OR (" + MediaStore.Files.FileColumns.MEDIA_TYPE + " = ? AND (" + MediaStore.MediaColumns.DATA + " LIKE '%/Download/%' OR " + MediaStore.MediaColumns.DATA + " LIKE '%/Documents/%')))";
       String[] args = new String[] {
         String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE),
-        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO),
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_DOCUMENT),
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_NONE)
       };
       Cursor c = getContext().getContentResolver().query(uri, proj, sel, args, null);
       HashMap<String, Integer> counts = new HashMap<>();
@@ -105,6 +107,23 @@ public class UcloudMediaPlugin extends Plugin {
     );
   }
 
+  // Android 11+: documents outside media collections need all-files access (sideloaded app, Play rules don't apply).
+  @PluginMethod
+  public void hasAllFilesAccess(PluginCall call) {
+    call.resolve(new JSObject().put("granted", Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager()));
+  }
+
+  @PluginMethod
+  public void requestAllFilesAccess(PluginCall call) {
+    try {
+      if (Build.VERSION.SDK_INT >= 30 && !android.os.Environment.isExternalStorageManager()) {
+        android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getContext().getPackageName()));
+        getActivity().startActivity(i);
+      }
+      call.resolve(new JSObject().put("granted", Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager()));
+    } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); }
+  }
+
   @PluginMethod
   public void deleteMedia(PluginCall call) {
     try {
@@ -134,10 +153,12 @@ public class UcloudMediaPlugin extends Plugin {
         MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
         MediaStore.MediaColumns.SIZE
       };
-      String sel = MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (?,?)";
+      String sel = "(" + MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (?,?,?) OR (" + MediaStore.Files.FileColumns.MEDIA_TYPE + " = ? AND (" + MediaStore.MediaColumns.DATA + " LIKE '%/Download/%' OR " + MediaStore.MediaColumns.DATA + " LIKE '%/Documents/%')))";
       String[] args = new String[] {
         String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE),
-        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO),
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_DOCUMENT),
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_NONE)
       };
       Cursor c = getContext().getContentResolver().query(uri, proj, sel, args, MediaStore.MediaColumns.DATE_ADDED + " DESC");
       if (c != null) {

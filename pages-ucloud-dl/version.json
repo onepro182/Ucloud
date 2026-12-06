@@ -1,1 +1,1 @@
-{"version":14,"notes":"Libere l'espace: supprime du telephone les photos deja sauvegardees (elles restent sur le serveur) + galerie qui se rafraichit toute seule."}
+{"version": 15, "notes": "Dossiers vidéo et documents (Download, Documents...) ajoutés à la synchro. Le bouton \"Autoriser l'accès aux documents\" peut apparaître dans Paramètres."}

@@ -147,11 +147,12 @@ async function openJournal() {
 // Settings page (bottom nav "Paramètres"): sync toggle + per-folder sources, updates, journal, logout.
 async function renderSettings(el) {
   el.innerHTML = '<div class="prow"><span>Synchronisation auto</span><button id="st_sync"></button></div>'
-    + '<div class="ptitle">Dossiers synchronisés</div><div class="phint">Rien de coché = toute la galerie. La synchro est automatique.</div>'
+    + '<div class="ptitle">Dossiers synchronisés</div><div class="phint">Rien de coché = toute la galerie (photos, vidéos) et les documents. La synchro est automatique.</div>'
     + '<div id="st_folders" class="pfolders">Chargement des dossiers...</div>'
     + '<div class="prow"><span>Mises à jour auto</span><button id="st_upd"></button></div>'
     + '<button id="st_chk" class="pbtn">Vérifier les mises à jour</button>'
     + '<div id="st_msg" class="pmsg"></div>'
+    + '<button id="st_allfiles" class="pbtn sec" style="display:none">Autoriser l\'accès aux documents (tous les fichiers)</button>'
     + '<button id="st_free" class="pbtn sec">Libérer l\'espace (photos déjà sauvegardées)</button>'
     + '<button id="st_j" class="pbtn sec">Journal de synchro</button>'
     + '<button id="st_out" class="pbtn danger">Se déconnecter</button>'
@@ -165,6 +166,14 @@ async function renderSettings(el) {
   $('st_free').onclick = freeSpace;
   $('st_out').onclick = () => ctxRef.onLogout();
   paintT(); paintU();
+  try {
+    const P = mediaPlugin();
+    if (P && P.hasAllFilesAccess) {
+      const showAllFiles = async () => { const r = await P.hasAllFilesAccess(); const b = $('st_allfiles'); if (b) b.style.display = (r && r.granted) ? 'none' : 'block'; };
+      await showAllFiles();
+      const b = $('st_allfiles'); if (b) b.onclick = async () => { try { await P.requestAllFilesAccess(); } catch (e) {} setTimeout(showAllFiles, 1500); };
+    }
+  } catch (e) {}
   try {
     const chosen = new Set((await chosenAlbums()).map(a => a.identifier));
     const fl = $('st_folders'); if (!fl) return;

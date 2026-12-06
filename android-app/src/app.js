@@ -28,7 +28,7 @@ export function mountApp(ctx) {
   const cs = u => (window.Capacitor && window.Capacitor.convertFileSrc) ? window.Capacitor.convertFileSrc(u) : u;
 
   async function load() {
-    try { if (ctx.localMedia) local = await ctx.localMedia(); } catch (e) {}
+    try { if (ctx.localMedia) local = (await ctx.localMedia()).filter(m => /^(image|video)\//.test(String(m.mime || ''))); } catch (e) {}
     let r; try { r = await fetch(base + '/api/items', { headers: H() }); } catch (e) { if (V !== 'prefs') render(); return; }
     if (r.status === 401) { ctx.onLogout(); return; }
     const j = await r.json(); items = j.items || [];

@@ -44,3 +44,9 @@
 - "Liberer l'espace": after a photo is confirmed on the server, the app can delete the phone copy in one batch with the Android system confirmation dialog (MediaStore.createDeleteRequest). Server has NO delete endpoint by design: phone deletes never propagate, server copies stay.
 - Native fix: Capacitor 9 has no startIntentSenderForResult helper; deleteMedia registers a StartIntentSenderForResult launcher in load() and resolves the PluginCall from the launcher callback.
 - version.json = 14. PC zip update still pending: server-side thumb endpoints need the new Ucloud-PC.zip republished (rebuild from windows/ + server/).
+
+## v15 (6 dec 2026, in CI)
+- Sync sources widened: bucket list + media list now include MediaStore DOCUMENT type and Download/Documents files (MEDIA_TYPE_NONE in those dirs). Videos already synced; now Movies/video buckets and PDF/Office docs appear in "Dossiers synchronisés" and sync like photos.
+- Android 11+: documents need all-files access. MANAGE_EXTERNAL_STORAGE added (sideloaded APK, Play policy n/a); settings shows "Autoriser l'accès aux documents" button (native hasAllFilesAccess/requestAllFilesAccess -> Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION) until granted.
+- Local gallery/albums filter to image/video mime so PDFs don't render as broken thumbnails; docs land in the Fichiers tab once uploaded. Thumbs still images-only.
+- version.json = 15.
