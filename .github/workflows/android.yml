@@ -24,6 +24,8 @@ jobs:
       - name: Permissions + share target in manifest, native plugin, stable signing
         working-directory: android-app
         run: |
+          VER=$(jq -r .version ../pages-ucloud-dl/version.json)
+          sed -i "s/versionName \"1.0\"/versionName \"$VER\"/" android/app/build.gradle
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application android:usesCleartextTraffic="true"#' $M
           cp native/MainActivity.java native/ShareTargetPlugin.java native/UcloudSyncPlugin.java native/UcloudSyncService.java android/app/src/main/java/app/ucloud/mobile/

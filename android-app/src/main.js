@@ -3,6 +3,7 @@ import { FileTransfer } from '@capacitor/file-transfer';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Preferences } from '@capacitor/preferences';
 import { Browser } from '@capacitor/browser';
+import { App } from '@capacitor/app';
 import { Camera } from '@capacitor/camera';
 import { mountApp } from './app.js';
 
@@ -15,6 +16,8 @@ const get = async k => (await Preferences.get({ key: k })).value || '';
 const set = (k, v) => Preferences.set({ key: k, value: v });
 const esc = s => String(s).replace(/</g, '&lt;');
 let S = '', T = '', busy = false, ctxRef = null;
+let INSTALLED = VERSION; // real installed versionName once known (App plugin)
+App.getInfo().then(i => { const v = Number(i.version); if (v) INSTALLED = v; }).catch(() => {});
 
 async function ok(url) { try { const c = new AbortController(); setTimeout(() => c.abort(), 7000); const r = await fetch(url + '/api/items', { signal: c.signal }); return r.status === 401 || r.status === 200; } catch { return false; } }
 // Order: manual override (Avancé) > address published in server.json (LAN first, then tunnel) > last working > baked-in.
@@ -62,7 +65,7 @@ async function doUpdate(st) {
 async function checkUpdate(manual) {
   try {
     const j = await (await fetch(CONF + '/version.json?t=' + Date.now(), { cache: 'no-store' })).json();
-    if (j.version > VERSION) {
+    if (j.version > INSTALLED) {
       const v = $('view'); v.style.display = 'flex'; v.onclick = null;
       v.innerHTML = '<div style="background:#111936;padding:20px;border-radius:12px;width:85%;max-width:340px;text-align:center"><b>Nouvelle version ' + j.version + ' (installée: ' + VERSION + ')</b><p style="color:#c9d4ff;font-size:14px">' + esc(j.notes || '') + '</p><div id="upm" style="font-size:13px;color:#9fb3ff;min-height:18px;margin-bottom:8px"></div><button id="upn" style="background:#1f9d55;color:#fff;border:0;border-radius:8px;padding:10px 16px">Mettre à jour</button> <button id="upl" style="background:#444;color:#fff;border:0;border-radius:8px;padding:10px 16px">Plus tard</button></div>';
       $('upn').onclick = () => { $('upn').disabled = true; doUpdate($('upm')); };
@@ -152,7 +155,7 @@ async function renderSettings(el) {
   const paintU = async () => { const on = await autoUpdOn(); const b = $('st_upd'); if (!b) return; b.textContent = on ? 'OUI' : 'NON'; b.style.background = on ? '#1f9d55' : '#b3261e'; };
   $('st_sync').onclick = async () => { await set('syncOn', (await syncOn()) ? '0' : '1'); await paintT(); applySyncSvc(); if (await syncOn()) syncNow(true); };
   $('st_upd').onclick = async () => { await set('autoUpd', (await autoUpdOn()) ? '0' : '1'); await paintU(); };
-  $('st_chk').onclick = async () => { $('st_msg').textContent = 'Vérification...'; const r = await checkUpdate(true); if (r && r.latest) $('st_msg').textContent = 'Ucloud est à jour (version ' + VERSION + ')'; else if (r && r.error) $('st_msg').textContent = 'Erreur: ' + r.error; };
+  $('st_chk').onclick = async () => { $('st_msg').textContent = 'Vérification...'; const r = await checkUpdate(true); if (r && r.latest) $('st_msg').textContent = 'Ucloud est à jour (version ' + INSTALLED + ')'; else if (r && r.error) $('st_msg').textContent = 'Erreur: ' + r.error; };
   $('st_j').onclick = openJournal;
   $('st_out').onclick = () => ctxRef.onLogout();
   paintT(); paintU();
