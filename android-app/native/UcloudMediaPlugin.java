@@ -88,23 +88,35 @@ public class UcloudMediaPlugin extends Plugin {
   }
 
   // Deletes media the user picked (already backed up): one system confirmation for the whole batch.
+  private androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest> deleteLauncher;
+  private PluginCall pendingDeleteCall;
+
+  @Override
+  public void load() {
+    deleteLauncher = getBridge().registerForActivityResult(
+      new androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+      result -> {
+        PluginCall c = pendingDeleteCall;
+        pendingDeleteCall = null;
+        if (c != null) {
+          c.resolve(new JSObject().put("deleted", result.getResultCode() == android.app.Activity.RESULT_OK ? 1 : 0));
+        }
+      }
+    );
+  }
+
   @PluginMethod
   public void deleteMedia(PluginCall call) {
     try {
       com.getcapacitor.JSArray uris = call.getArray("uris");
       if (uris == null || uris.length() == 0) { call.resolve(new JSObject().put("deleted", 0)); return; }
+      if (pendingDeleteCall != null) { call.reject("delete already in progress"); return; }
       java.util.ArrayList<Uri> list = new java.util.ArrayList<>();
       for (int i = 0; i < uris.length(); i++) list.add(Uri.parse(uris.getString(i)));
       android.app.PendingIntent pi = MediaStore.createDeleteRequest(getContext().getContentResolver(), list);
-      getBridge().startIntentSenderForResult(call, pi.getIntentSender(), null, 0, 0, 0, null, "deleteDone");
-    } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); }
-  }
-
-  @com.getcapacitor.annotation.ActivityCallback
-  private void deleteDone(PluginCall call, com.getcapacitor.ActivityResult result) {
-    JSObject r = new JSObject();
-    r.put("deleted", result.getResultCode() == android.app.Activity.RESULT_OK ? 1 : 0);
-    call.resolve(r);
+      pendingDeleteCall = call;
+      deleteLauncher.launch(new androidx.activity.result.IntentSenderRequest.Builder(pi.getIntentSender()).build());
+    } catch (Exception e) { pendingDeleteCall = null; call.reject(String.valueOf(e.getMessage()), e); }
   }
 
   private void doList(PluginCall call) {

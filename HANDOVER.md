@@ -35,3 +35,12 @@
 - Photos/Albums tabs read the phone's MediaStore directly (content URIs via Capacitor bridge): instant grid, no server round-trip, works even for not-yet-synced photos. Cloud badge (☁) marks synced items. Web UI keeps the server-fed grid with /api/thumb.
 - Sync: pauses when battery < 20% and not charging (auto runs), thumbnails to the server only for new uploads (not re-sync backlog), done-set shared in memory for badges.
 - version.json = 12.
+
+## v13 (6 dec 2026, built, superseded by v14 before deploy)
+- Resume refresh: gallery cache refreshes when the app returns to foreground, so a photo just taken with the camera app appears without manual reload.
+- Busy feedback: clearer sync-state line while the first big sync runs (~700 photos queue; new photos sit behind it). Explains "camera photo doesn't appear": backlog, not a bug. version.json = 13.
+
+## v14 (6 dec 2026, commit in CI)
+- "Liberer l'espace": after a photo is confirmed on the server, the app can delete the phone copy in one batch with the Android system confirmation dialog (MediaStore.createDeleteRequest). Server has NO delete endpoint by design: phone deletes never propagate, server copies stay.
+- Native fix: Capacitor 9 has no startIntentSenderForResult helper; deleteMedia registers a StartIntentSenderForResult launcher in load() and resolves the PluginCall from the launcher callback.
+- version.json = 14. PC zip update still pending: server-side thumb endpoints need the new Ucloud-PC.zip republished (rebuild from windows/ + server/).
