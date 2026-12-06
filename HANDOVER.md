@@ -6,3 +6,8 @@
 - Signing: APKs are signed with android-app/keystore/ucloud.keystore (PKCS12, alias ucloud, password ucloud123, committed in the private repo; workflow injects signingConfigs into app/build.gradle). Earlier APKs (v3 and older) used a random per-CI-run debug key: the first v4+ install REQUIRES uninstalling the old app once (login + folder picks are lost). After that, updates install normally.
 - Hosting from the agent sandbox is NOT reliable (sandbox sleeps, processes die). Real host = Jamal's PC (Windows launcher or Ubuntu server/install-ubuntu.sh).
 - GitHub tokens: only "GitHub RH_CONNECT token" / "GitHub GCM token" in the vault see this repo; workflow-file pushes need the RH token.
+
+## v7 + v8 (6 dec 2026)
+- v7 (ccdf086): server /api/health (no auth) + activity.log per upload; launcher publishes its LAN address (server.json lan) and shows "Dernier fichier recu"; app tries LAN before tunnel; upload fix (no more chunked multipart; file:// stripped).
+- v8 (7f3d419, LIVE): Parametres page (sync auto toggle moved there, MAJ auto toggle, version number, "Verifier les mises a jour"); in-app update (download APK to cache + Android installer via native ApkInstallPlugin + FileProvider; browser fallback); sync status line now persistent + "Journal" screen (last 50 events with time + error, for screenshots); WRITE_EXTERNAL_STORAGE added to manifest (was the root cause of "photos don't sync" on his phone); done-set versioned (#2) + server replaces same name+taken item so corrupt v5 uploads heal on next sync.
+- APK install requires the same keystore signature (committed android-app/keystore/ucloud.keystore, alias ucloud / ucloud123) - v4+ all signed with it, updates install cleanly.
