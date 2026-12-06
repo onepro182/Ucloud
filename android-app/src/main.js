@@ -6,7 +6,7 @@ import { Browser } from '@capacitor/browser';
 import { Camera } from '@capacitor/camera';
 import { mountApp } from './app.js';
 
-const VERSION = 9; // bump on each release; also publish /version.json
+const VERSION = 11; // bump on each release; also publish /version.json
 const CONF = 'https://ucloud-dl.pages.dev';
 const BAKED = 'https://shakira-therapy-facts-code.trycloudflare.com';
 

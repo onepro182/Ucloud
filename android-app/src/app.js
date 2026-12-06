@@ -37,7 +37,7 @@ export function mountApp(ctx) {
   const srcOf = it => base + '/api/file/' + it.id + '?token=' + T;
   const dayKey = ms => new Date(ms || 0).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   function cell(it) {
-    if (it.kind === 'photo') return '<div class="c" data-id="' + it.id + '"><img loading="lazy" src="' + base + '/api/thumb/' + it.id + '?token=' + T + '"></div>';
+    if (it.kind === 'photo') return '<div class="c" data-id="' + it.id + '"><img loading="lazy" src="' + base + '/api/thumb/' + it.id + '?token=' + T + '" onerror="this.onerror=null;this.src='' + srcOf(it) + ''"></div>';
     return '<div class="c" data-id="' + it.id + '"><video preload="metadata" src="' + srcOf(it) + '#t=0.1"></video><span class="b">▶</span></div>';
   }
   function render() {
