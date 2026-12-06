@@ -7,7 +7,7 @@ import { App } from '@capacitor/app';
 import { Camera } from '@capacitor/camera';
 import { mountApp } from './app.js';
 
-const VERSION = 11; // bump on each release; also publish /version.json
+const VERSION = 12; // bump on each release; also publish /version.json
 const CONF = 'https://ucloud-dl.pages.dev';
 const BAKED = 'https://shakira-therapy-facts-code.trycloudflare.com';
 
@@ -16,6 +16,10 @@ const get = async k => (await Preferences.get({ key: k })).value || '';
 const set = (k, v) => Preferences.set({ key: k, value: v });
 const esc = s => String(s).replace(/</g, '&lt;');
 let S = '', T = '', busy = false, ctxRef = null;
+let doneCache = new Set(); // uploaded media keys (path|taken), kept in memory for the cloud badges
+let localCache = null, localAt = 0;
+async function localMediaCached() { if (localCache && Date.now() - localAt < 60000) return localCache; localCache = await listMedia(); localAt = Date.now(); return localCache; }
+const isSynced = m => doneCache.has(m.path + '|' + m.taken);
 let INSTALLED = VERSION; // real installed versionName once known (App plugin)
 App.getInfo().then(i => { const v = Number(i.version); if (v) INSTALLED = v; }).catch(() => {});
 
@@ -200,7 +204,8 @@ async function syncNow(manual) {
   busy = true;
   let okc = 0, fail = 0, total = 0, lastErr = '';
   try {
-    const done = await doneSet();
+    if (!manual) { try { const b = await navigator.getBattery(); if (b && !b.charging && b.level < 0.2) { say('Sync en pause (batterie faible)'); busy = false; return; } } catch (e) {} }
+    const done = doneCache = await doneSet();
     const chosen = new Set((await chosenAlbums()).map(a => a.identifier));
     let medias;
     try { medias = await listMedia(); }
@@ -212,10 +217,11 @@ async function syncNow(manual) {
       try {
         const r = await uploadPath(m.path, m.name || 'media', m.taken || Date.now());
         done.add(m.path + '|' + m.taken); okc++; if (okc % 5 === 0) await set('done', JSON.stringify([...done]));
-        if (r && r.id && m.mime && String(m.mime).startsWith('image/')) { try { const b = await makeThumb(m.path); await thumbUpload(r.id, b); } catch (e) {} }
+        if (r && r.id && !r.duplicate && m.mime && String(m.mime).startsWith('image/')) { try { const b = await makeThumb(m.path); await thumbUpload(r.id, b); } catch (e) {} }
       } catch (e) { fail++; lastErr = (m.name || '?') + ': ' + (e.message || e); }
     }
     await set('done', JSON.stringify([...done]));
+    localCache = null;
     say((total ? 'Sync ' + hhmm() + ': ' + okc + ' envoyé(s)' + (fail ? ', ' + fail + ' échec(s)' : '') : 'Tout est à jour (' + hhmm() + ')') + (lastErr ? ' — ' + lastErr : ''));
     ctxRef.reload();
   } catch (e) { say('Sync impossible (' + hhmm() + '): ' + (e.message || e)); }
@@ -224,7 +230,8 @@ async function syncNow(manual) {
 async function start() {
   $('login').style.display = 'none'; $('app').style.display = 'block';
   try { Camera.requestPermissions({ permissions: ['camera'] }); } catch (e) {}
-  const c = { base: S, token: T, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); }, onSettings: renderSettings };
+  doneCache = await doneSet();
+  const c = { base: S, token: T, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); }, onSettings: renderSettings, localMedia: localMediaCached, isSynced };
   mountApp(c);
   ctxRef = c; c.say = slog;
   get('synclog').then(j => { try { const a = JSON.parse(j || '[]'); if (a.length) c.say(a[a.length - 1].m); } catch (e) {} });

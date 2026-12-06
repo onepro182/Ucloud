@@ -93,6 +93,7 @@ public class UcloudMediaPlugin extends Plugin {
       JSArray out = new JSArray();
       Uri uri = MediaStore.Files.getContentUri("external");
       String[] proj = new String[] {
+        MediaStore.MediaColumns._ID,
         MediaStore.MediaColumns.DATA,
         MediaStore.MediaColumns.DISPLAY_NAME,
         MediaStore.MediaColumns.DATE_TAKEN,
@@ -108,15 +109,16 @@ public class UcloudMediaPlugin extends Plugin {
       Cursor c = getContext().getContentResolver().query(uri, proj, sel, args, MediaStore.MediaColumns.DATE_ADDED + " DESC");
       if (c != null) {
         while (c.moveToNext() && out.length() < limit) {
-          String p = c.getString(0);
+          String p = c.getString(1);
           if (p == null || p.length() == 0) continue;
-          long taken = c.getLong(2); if (taken == 0) taken = c.getLong(3) * 1000;
+          long taken = c.getLong(3); if (taken == 0) taken = c.getLong(4) * 1000;
           JSObject o = new JSObject();
           o.put("path", p);
-          o.put("name", c.getString(1));
+          o.put("uri", android.content.ContentUris.withAppendedId(uri, c.getLong(0)).toString());
+          o.put("name", c.getString(2));
           o.put("taken", taken);
-          o.put("mime", c.getString(4));
-          o.put("bucket", c.getString(5));
+          o.put("mime", c.getString(5));
+          o.put("bucket", c.getString(6));
           out.put(o);
         }
         c.close();

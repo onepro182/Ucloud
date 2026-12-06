@@ -1,4 +1,4 @@
-// Ucloud app UI (Android + web). mountApp({ base, token, onLogout, onSettings })
+// Ucloud app UI (Android + web). mountApp({ base, token, onLogout, onSettings, localMedia?, isSynced? })
 import { openScanner } from './scan.js';
 const fmtSize = n => n > 1e9 ? (n / 1e9).toFixed(2) + ' Go' : n > 1e6 ? (n / 1e6).toFixed(1) + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' Ko';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -24,47 +24,89 @@ export function mountApp(ctx) {
   const $ = i => root.querySelector('#' + i);
   const say = t => { const c = $('syncst'); if (c) c.textContent = t; };
   ctx.say = say; ctx.reload = load;
-  let items = [], V = 'photos';
+  let items = [], local = null, V = 'photos';
+  const cs = u => (window.Capacitor && window.Capacitor.convertFileSrc) ? window.Capacitor.convertFileSrc(u) : u;
 
   async function load() {
-    let r; try { r = await fetch(base + '/api/items', { headers: H() }); } catch (e) { say('Serveur injoignable'); return; }
+    try { if (ctx.localMedia) local = await ctx.localMedia(); } catch (e) {}
+    let r; try { r = await fetch(base + '/api/items', { headers: H() }); } catch (e) { if (V !== 'prefs') render(); return; }
     if (r.status === 401) { ctx.onLogout(); return; }
     const j = await r.json(); items = j.items || [];
     try { localStorage.setItem('itemsCache', JSON.stringify(items.slice(0, 200))); } catch (e) {}
     if (V !== 'prefs') render();
   }
-  const mediaItems = () => items.filter(i => i.kind === 'photo' || i.kind === 'video');
   const srcOf = it => base + '/api/file/' + it.id + '?token=' + T;
+  const thumbOf = it => base + '/api/thumb/' + it.id + '?token=' + T;
   const dayKey = ms => new Date(ms || 0).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  function cell(it) {
-    if (it.kind === 'photo') return '<div class="c" data-id="' + it.id + '"><img loading="lazy" src="' + base + '/api/thumb/' + it.id + '?token=' + T + '" data-f="' + srcOf(it) + '" onerror="this.onerror=null;this.src=this.dataset.f"></div>';
-    return '<div class="c" data-id="' + it.id + '"><video preload="metadata" src="' + srcOf(it) + '#t=0.1"></video><span class="b">▶</span></div>';
+  function localCell(m) {
+    const sync = (ctx.isSynced && ctx.isSynced(m)) ? '<span class="ok">☁</span>' : '';
+    const vb = String(m.mime || '').startsWith('video') ? '<span class="b">▶</span>' : '';
+    return '<div class="c" data-l="' + esc(m.uri) + '"><img loading="lazy" src="' + cs(m.uri) + '">' + vb + sync + '</div>';
+  }
+  function serverCell(it) {
+    if (it.kind === 'photo') return '<div class="c" data-s="' + it.id + '"><img loading="lazy" src="' + thumbOf(it) + '" data-f="' + srcOf(it) + '" onerror="this.onerror=null;this.src=this.dataset.f"></div>';
+    return '<div class="c" data-s="' + it.id + '"><video preload="metadata" src="' + srcOf(it) + '#t=0.1"></video><span class="b">▶</span></div>';
+  }
+  function openViewer(html) {
+    const v = document.getElementById('view'); v.style.display = 'flex';
+    v.innerHTML = html + '<div style="position:absolute;top:10px;right:14px;font-size:28px">✕</div>';
+    v.onclick = e => { if (e.target.tagName !== 'VIDEO' && e.target.tagName !== 'A') { v.style.display = 'none'; v.innerHTML = ''; } };
+  }
+  function openLocal(m) { openViewer(String(m.mime || '').startsWith('video') ? '<video controls autoplay src="' + cs(m.uri) + '"></video>' : '<img src="' + cs(m.uri) + '">'); }
+  function openServer(it) {
+    openViewer(it.kind === 'photo' ? '<img src="' + srcOf(it) + '">' : it.kind === 'video' ? '<video controls autoplay src="' + srcOf(it) + '"></video>'
+      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleString('fr-FR') + '</p><a style="color:#9fb3ff;font-size:18px" href="' + srcOf(it) + '" target="_blank">Ouvrir / télécharger</a></div>');
+  }
+  function gridLocal(list) {
+    let html = '', last = '';
+    for (const m of list) { const k = dayKey(m.taken); if (k !== last) { html += '<h3>' + esc(k) + '</h3>'; last = k; } html += localCell(m); }
+    return '<div class="gal">' + html + '</div>';
   }
   function render() {
     const m = $('main');
     if (V === 'photos') {
-      const ms = mediaItems(); let html = '', last = '';
-      for (const it of ms) { const k = dayKey(it.taken); if (k !== last) { html += '<h3>' + esc(k) + '</h3>'; last = k; } html += cell(it); }
-      m.innerHTML = html ? '<div class="gal">' + html + '</div>' : '<p class="empty">Aucune photo pour le moment.<br>Active la synchro dans Paramètres.</p>';
-      m.querySelectorAll('.c').forEach(d => d.onclick = () => open(items.find(i => i.id == d.dataset.id)));
+      if (local) {
+        m.innerHTML = local.length ? gridLocal(local) : '<p class="empty">Aucune photo sur ce téléphone</p>';
+        m.querySelectorAll('.c').forEach(d => d.onclick = () => openLocal(local.find(x => x.uri === d.dataset.l)));
+      } else {
+        const ms = items.filter(i => i.kind === 'photo' || i.kind === 'video');
+        let html = '', last = '';
+        for (const it of ms) { const k = dayKey(it.taken); if (k !== last) { html += '<h3>' + esc(k) + '</h3>'; last = k; } html += serverCell(it); }
+        m.innerHTML = html ? '<div class="gal">' + html + '</div>' : '<p class="empty">Aucune photo pour le moment.<br>Active la synchro dans Paramètres.</p>';
+        m.querySelectorAll('.c').forEach(d => d.onclick = () => openServer(items.find(i => i.id == d.dataset.s)));
+      }
     } else if (V === 'albums') {
-      const byM = {}; for (const it of mediaItems()) { const k = new Date(it.taken || 0).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); (byM[k] = byM[k] || []).push(it); }
-      const ks = Object.keys(byM);
-      m.innerHTML = ks.length ? '<div class="alb">' + ks.map(k => {
-        const arr = byM[k]; const cover = arr.find(i => i.kind === 'photo') || arr[0];
-        return '<div class="acard" data-k="' + esc(k) + '">' + (cover.kind === 'photo' ? '<img loading="lazy" src="' + srcOf(cover) + '">' : '<div class="docc">▶</div>')
-          + '<div class="an">' + esc(k) + '<small>' + arr.length + ' élément(s)</small></div></div>';
-      }).join('') + '</div>' : '<p class="empty">Aucun album</p>';
-      m.querySelectorAll('.acard').forEach(c => c.onclick = () => {
-        const arr = byM[c.dataset.k]; let html = '<h3 style="grid-column:1/-1;font-size:14px;color:#9fb3ff;margin:4px 2px 8px">' + esc(c.dataset.k) + '</h3>';
-        for (const it of arr) html += cell(it);
-        m.innerHTML = '<div class="gal">' + html + '</div>';
-        m.querySelectorAll('.c').forEach(d => d.onclick = () => open(items.find(i => i.id == d.dataset.id)));
-      });
+      if (local) {
+        const byB = {}; for (const x of local) { const b = x.bucket || 'Autres'; (byB[b] = byB[b] || []).push(x); }
+        const ks = Object.keys(byB).sort();
+        m.innerHTML = ks.length ? '<div class="alb">' + ks.map(k => {
+          const arr = byB[k]; const cover = arr.find(x => String(x.mime || '').startsWith('image')) || arr[0];
+          return '<div class="acard" data-k="' + esc(k) + '"><img loading="lazy" src="' + cs(cover.uri) + '"><div class="an">' + esc(k) + '<small>' + arr.length + ' élément(s)</small></div></div>';
+        }).join('') + '</div>' : '<p class="empty">Aucun album</p>';
+        m.querySelectorAll('.acard').forEach(c => c.onclick = () => {
+          const arr = byB[c.dataset.k];
+          m.innerHTML = gridLocal(arr);
+          m.querySelectorAll('.c').forEach(d => d.onclick = () => openLocal(arr.find(x => x.uri === d.dataset.l)));
+        });
+      } else {
+        const byM = {}; for (const it of items.filter(i => i.kind === 'photo' || i.kind === 'video')) { const k = new Date(it.taken || 0).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); (byM[k] = byM[k] || []).push(it); }
+        const ks = Object.keys(byM);
+        m.innerHTML = ks.length ? '<div class="alb">' + ks.map(k => {
+          const arr = byM[k]; const cover = arr.find(i => i.kind === 'photo') || arr[0];
+          return '<div class="acard" data-k="' + esc(k) + '">' + (cover.kind === 'photo' ? '<img loading="lazy" src="' + thumbOf(cover) + '">' : '<div class="docc">▶</div>')
+            + '<div class="an">' + esc(k) + '<small>' + arr.length + ' élément(s)</small></div></div>';
+        }).join('') + '</div>' : '<p class="empty">Aucun album</p>';
+        m.querySelectorAll('.acard').forEach(c => c.onclick = () => {
+          const arr = byM[c.dataset.k]; let html = '<h3 style="grid-column:1/-1;font-size:14px;color:#9fb3ff;margin:4px 2px 8px">' + esc(c.dataset.k) + '</h3>';
+          for (const it of arr) html += serverCell(it);
+          m.innerHTML = '<div class="gal">' + html + '</div>';
+          m.querySelectorAll('.c').forEach(d => d.onclick = () => openServer(items.find(i => i.id == d.dataset.s)));
+        });
+      }
     } else if (V === 'files') {
       const fs = items.filter(i => i.kind !== 'photo' && i.kind !== 'video');
-      m.innerHTML = fs.length ? '<div class="flist">' + fs.map(it => '<div class="frow" data-id="' + it.id + '"><span class="fi">📄</span><div><div>' + esc(it.name) + '</div><small>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleDateString('fr-FR') + '</small></div></div>').join('') + '</div>' : '<p class="empty">Aucun fichier</p>';
-      m.querySelectorAll('.frow').forEach(d => d.onclick = () => open(items.find(i => i.id == d.dataset.id)));
+      m.innerHTML = fs.length ? '<div class="flist">' + fs.map(it => '<div class="frow" data-s="' + it.id + '"><span class="fi">📄</span><div><div>' + esc(it.name) + '</div><small>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleDateString('fr-FR') + '</small></div></div>').join('') + '</div>' : '<p class="empty">Aucun fichier</p>';
+      m.querySelectorAll('.frow').forEach(d => d.onclick = () => openServer(items.find(i => i.id == d.dataset.s)));
     } else if (V === 'prefs') {
       m.innerHTML = '<div id="prefsc" class="prefs"></div>';
       if (ctx.onSettings) ctx.onSettings($('prefsc'));
@@ -75,14 +117,7 @@ export function mountApp(ctx) {
     $('fab').style.display = V === 'prefs' ? 'none' : 'block';
     render();
   });
-  function open(it) {
-    const v = document.getElementById('view'); v.style.display = 'flex';
-    const body = it.kind === 'photo' ? '<img src="' + srcOf(it) + '">' : it.kind === 'video' ? '<video controls autoplay src="' + srcOf(it) + '"></video>'
-      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleString('fr-FR') + '</p><a style="color:#9fb3ff;font-size:18px" href="' + srcOf(it) + '" target="_blank">Ouvrir / télécharger</a></div>';
-    v.innerHTML = body + '<div style="position:absolute;top:10px;right:14px;font-size:28px">✕</div>';
-    v.onclick = e => { if (e.target.tagName !== 'VIDEO' && e.target.tagName !== 'A') { v.style.display = 'none'; v.innerHTML = ''; } };
-  }
-  // Upload with progress and per-file result (XHR gives upload progress).
+  // Upload with progress (XHR gives upload progress).
   function putBlob(blob, name, taken, kind, onp) {
     return new Promise((ok, ko) => {
       const x = new XMLHttpRequest(); x.open('PUT', base + '/api/upload?name=' + encodeURIComponent(name) + '&taken=' + (taken || Date.now()) + (kind ? '&kind=' + kind : ''));
@@ -106,6 +141,6 @@ export function mountApp(ctx) {
   $('fabm').querySelector('[data-a="up"]').onclick = () => { $('fabm').style.display = 'none'; $('up').click(); };
   $('fabm').querySelector('[data-a="scan"]').onclick = () => { $('fabm').style.display = 'none'; openScanner($('scanroot'), { onSave: async (blob, name) => { await putBlob(blob, name, Date.now(), 'document'); say('Scan PDF enregistré: ' + name); load(); } }); };
   $('up').onchange = e => { sendFiles(e.target.files); e.target.value = ''; };
-  try { const c = JSON.parse(localStorage.getItem('itemsCache') || '[]'); if (c.length) { items = c; render(); } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem('itemsCache') || '[]'); if (c.length) items = c; } catch (e) {}
   load();
 }
