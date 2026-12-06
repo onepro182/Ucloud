@@ -6,7 +6,7 @@ import { Browser } from '@capacitor/browser';
 import { Camera } from '@capacitor/camera';
 import { mountApp } from './app.js';
 
-const VERSION = 5; // bump on each release; also publish /version.json
+const VERSION = 6; // bump on each release; also publish /version.json
 const CONF = 'https://ucloud-dl.pages.dev';
 const BAKED = 'https://shakira-therapy-facts-code.trycloudflare.com';
 
@@ -59,6 +59,12 @@ async function chosenAlbums() { try { return JSON.parse(await get('albums') || '
 // Auto-sync toggle (default ON) + foreground service so sync continues with the screen off.
 function syncPlugin() { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.UcloudSync) || null; }
 async function syncOn() { return (await get('syncOn')) !== '0'; }
+async function doneSet() {
+  const forUrl = await get('doneFor');
+  if (forUrl !== S) { await set('done', '[]'); await set('doneFor', S); return new Set(); }
+  try { return new Set(JSON.parse((await get('done')) || '[]')); } catch { return new Set(); }
+}
+function hhmm() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 async function applySyncSvc() { const P = syncPlugin(); if (!P) return; try { if (await syncOn()) await P.start(); else await P.stop(); } catch (e) {} }
 // Files shared to Ucloud from other apps (Android share sheet): the native plugin copies them to the cache dir, we upload from there.
 function sharePlugin() { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ShareTarget) || null; }
@@ -93,33 +99,42 @@ async function syncNow(manual) {
   const stored = await chosenAlbums();
   const albums = stored.length ? stored : [{ identifier: null, name: 'Galerie' }];
   busy = true;
+  let okc = 0, fail = 0, total = 0, lastErr = '';
   try {
-    const done = new Set(JSON.parse((await get('done')) || '[]')); let ok = 0, fail = 0, total = 0;
+    const done = await doneSet();
     for (const al of albums) {
-      const q = { quantity: 2000, types: 'all', thumbnailWidth: 8, thumbnailHeight: 8, thumbnailQuality: 10 };
-      if (al.identifier) q.albumIdentifier = al.identifier;
-      const { medias } = await Media.getMedias(q);
+      let medias;
+      try {
+        const q = { quantity: 2000, types: 'all', thumbnailWidth: 8, thumbnailHeight: 8, thumbnailQuality: 10 };
+        if (al.identifier) q.albumIdentifier = al.identifier;
+        const r = await Media.getMedias(q); medias = r.medias;
+      } catch (e) {
+        lastErr = 'photos illisibles (autorise l\'accès aux photos dans Paramètres > Applications > Ucloud): ' + (e.message || e);
+        continue;
+      }
       const todo = medias.filter(m => !done.has(m.identifier)); total += todo.length;
       for (const m of todo) {
-        say('Sync ' + (al.name || '') + ': ' + (ok + fail + 1) + '/' + total + '...');
+        say('Sync ' + (al.name || '') + ': ' + (okc + fail + 1) + '/' + total + '...');
         try {
           const p = m.identifier.startsWith('/') ? 'file://' + m.identifier : m.identifier;
           await uploadPath(p, m.identifier.split('/').pop() || 'media', Date.parse(m.creationDate) || Date.now());
-          done.add(m.identifier); ok++; if (ok % 5 === 0) await set('done', JSON.stringify([...done]));
-        } catch (e) { fail++; say('Erreur ' + (m.identifier.split('/').pop()) + ': ' + (e.message || e)); }
+          done.add(m.identifier); okc++; if (okc % 5 === 0) await set('done', JSON.stringify([...done]));
+        } catch (e) { fail++; lastErr = (m.identifier.split('/').pop()) + ': ' + (e.message || e); }
       }
     }
     await set('done', JSON.stringify([...done]));
-    say(total ? 'Sync terminée: ' + ok + ' envoyés, ' + fail + ' échecs' : 'Tout est à jour'); ctxRef.reload();
-  } catch (e) { say('Sync impossible: ' + (e.message || e)); }
+    say((total ? 'Sync ' + hhmm() + ': ' + okc + ' envoyé(s)' + (fail ? ', ' + fail + ' échec(s)' : '') : 'Tout est à jour (' + hhmm() + ')') + (lastErr ? ' — ' + lastErr : ''));
+    ctxRef.reload();
+  } catch (e) { say('Sync impossible (' + hhmm() + '): ' + (e.message || e)); }
   busy = false;
 }
 function start() {
   $('login').style.display = 'none'; $('app').style.display = 'block'; checkUpdate();
   try { Camera.requestPermissions({ permissions: ['camera'] }); } catch (e) {}
+  try { Media.requestPermissions().catch(() => {}); } catch (e) {}
   mountApp({ base: S, token: T, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); },
     extra(el, ctx) { ctxRef = ctx;
-      el.innerHTML = '<button id="fold">Dossiers</button> <button id="sync">Sync</button> <button id="synct"></button>';
+      el.innerHTML = '<button id="fold">Dossiers</button> <button id="sync">Sync maintenant</button> <button id="synct"></button>';
       el.querySelector('#fold').onclick = pickFolders; el.querySelector('#sync').onclick = () => syncNow(true);
       const st = el.querySelector('#synct');
       const paint = async () => { const on = await syncOn(); st.textContent = on ? 'Sync auto: OUI' : 'Sync auto: NON'; st.style.background = on ? '#1f9d55' : '#b3261e'; };
