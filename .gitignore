@@ -1,3 +1,6 @@
 .env
 server/data/
 node_modules/
+android-app/node_modules/
+android-app/www/app.js
+android-app/android/
