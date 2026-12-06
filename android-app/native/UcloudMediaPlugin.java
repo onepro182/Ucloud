@@ -7,6 +7,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 import androidx.core.content.ContextCompat;
+import java.util.HashMap;
+import java.util.Map;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -48,7 +50,13 @@ public class UcloudMediaPlugin extends Plugin {
 
   @PluginMethod
   public void listBuckets(PluginCall call) {
-    if (!granted()) { requestAllPermissions(call, "permDone"); return; }
+    if (!granted()) { requestAllPermissions(call, "permDoneBuckets"); return; }
+    doBuckets(call);
+  }
+
+  @PermissionCallback
+  private void permDoneBuckets(PluginCall call) {
+    if (!granted()) { call.reject("permission photos/videos refusee"); return; }
     doBuckets(call);
   }
 
