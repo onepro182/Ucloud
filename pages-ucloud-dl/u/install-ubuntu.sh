@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ucloud server on Ubuntu Desktop/Server, one command:
-#   curl -fsSL https://ucloud-dl.pages.dev/u/install-ubuntu.sh | sudo bash
+#   sudo apt update && sudo apt install -y curl  then:  curl -fsSL https://ucloud-dl.pages.dev/u/install-ubuntu.sh | sudo bash
 # Installs Node 22 + cloudflared (free tunnel), runs Ucloud at boot, publishes the address for the phone app.
 set -euo pipefail
 [ "$EUID" -eq 0 ] || { echo "Lance avec sudo"; exit 1; }
