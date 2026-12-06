@@ -77,6 +77,9 @@ const server = http.createServer(async (req, res) => {
         const dup = db.prepare('SELECT id FROM items WHERE user_id=? AND sha=?').get(uid, sha);
         if (dup) { fs.unlinkSync(tmp); return json(res, 200, { id: dup.id, duplicate: true }); }
         const taken = Number(url.searchParams.get('taken')) || Date.now();
+        // Replace an older/corrupt copy of the same photo (same name + date, different content).
+        const old = db.prepare('SELECT id,path FROM items WHERE user_id=? AND name=? AND taken=?').get(uid, name, taken);
+        if (old) { try { fs.unlinkSync(path.join(FILES, old.path)); } catch {} db.prepare('DELETE FROM items WHERE id=?').run(old.id); }
         const rel = path.join(String(uid), new Date(taken).toISOString().slice(0, 7));
         fs.mkdirSync(path.join(FILES, rel), { recursive: true });
         const final = path.join(rel, sha.slice(0, 8) + '_' + name);
