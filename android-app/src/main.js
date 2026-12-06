@@ -5,7 +5,7 @@ import { Preferences } from '@capacitor/preferences';
 import { Browser } from '@capacitor/browser';
 import { mountApp } from './app.js';
 
-const VERSION = 3; // bump on each release; also publish /version.json
+const VERSION = 4; // bump on each release; also publish /version.json
 const CONF = 'https://ucloud-dl.pages.dev';
 const BAKED = 'https://shakira-therapy-facts-code.trycloudflare.com';
 
@@ -55,6 +55,21 @@ async function uploadPath(path, name, taken) {
   if (String(res.responseCode) !== '200') throw new Error('HTTP ' + res.responseCode);
 }
 async function chosenAlbums() { try { return JSON.parse(await get('albums') || '[]'); } catch { return []; } }
+// Files shared to Ucloud from other apps (Android share sheet): the native plugin copies them to the cache dir, we upload from there.
+function sharePlugin() { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ShareTarget) || null; }
+async function drainShares() {
+  const SP = sharePlugin(); if (!SP || !S || !T) return;
+  try {
+    const r = await SP.getPending();
+    for (const f of (r.files || [])) {
+      try {
+        if (ctxRef) ctxRef.say('Envoi du partage: ' + f.name + '...');
+        await uploadPath(f.path, f.name, Date.now());
+        if (ctxRef) { ctxRef.say('Partage reçu: ' + f.name); ctxRef.reload(); }
+      } catch (e) { if (ctxRef) ctxRef.say('Erreur partage ' + f.name + ': ' + (e.message || e)); }
+    }
+  } catch (e) {}
+}
 async function pickFolders() {
   const say = ctxRef.say;
   let albums = []; try { albums = (await Media.getAlbums()).albums || []; } catch (e) { say('Dossiers illisibles (permission photos/vidéos?): ' + (e.message || e)); return; }
@@ -98,7 +113,7 @@ function start() {
       el.innerHTML = '<button id="fold">Dossiers</button> <button id="sync">Sync</button> ';
       el.querySelector('#fold').onclick = pickFolders; el.querySelector('#sync').onclick = syncNow;
       el.querySelectorAll('button').forEach(b => b.style.cssText = 'background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 11px;font-size:14px;margin:2px');
-      syncNow(); setInterval(syncNow, 10 * 60 * 1000); } });
+      syncNow(); setInterval(syncNow, 10 * 60 * 1000); drainShares(); setInterval(drainShares, 4000); } });
 }
 $('bl').onclick = () => auth('login'); $('br').onclick = () => auth('register');
 (async () => {

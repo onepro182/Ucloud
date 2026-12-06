@@ -21,12 +21,28 @@ jobs:
           npm run bundle
           npx cap add android
           npx cap sync android
-      - name: Permissions in manifest
+      - name: Permissions + share target in manifest, native plugin, stable signing
         working-directory: android-app
         run: |
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <application android:usesCleartextTraffic="true"#' $M
-          cat $M | head -30
+          cp native/MainActivity.java native/ShareTargetPlugin.java android/app/src/main/java/app/ucloud/mobile/
+          python3 - <<'PY'
+          import io
+          m = 'android/app/src/main/AndroidManifest.xml'
+          s = io.open(m).read()
+          share = '<intent-filter><action android:name="android.intent.action.SEND"/><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="image/*"/><data android:mimeType="video/*"/><data android:mimeType="application/pdf"/></intent-filter></activity>'
+          assert '</activity>' in s
+          s = s.replace('</activity>', share, 1)
+          io.open(m, 'w').write(s)
+          g = 'android/app/build.gradle'
+          s = io.open(g).read()
+          sign = 'android {\n    signingConfigs {\n        debug {\n            storeFile file(\'../../keystore/ucloud.keystore\')\n            storePassword \'ucloud123\'\n            keyAlias \'ucloud\'\n            keyPassword \'ucloud123\'\n        }\n    }'
+          assert 'signingConfigs' not in s and 'android {' in s
+          s = s.replace('android {', sign, 1)
+          io.open(g, 'w').write(s)
+          PY
+          grep -c 'SIGNING\|signingConfigs' android/app/build.gradle
       - name: Build debug APK
         working-directory: android-app/android
         run: ./gradlew assembleDebug --no-daemon
