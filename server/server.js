@@ -54,6 +54,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { token: newToken(Number(r.lastInsertRowid)) }); }
       catch { return json(res, 409, { error: 'name taken' }); }
     }
+    if (url.pathname === '/api/health') return json(res, 200, { ok: true, ts: Date.now() });
     if (url.pathname === '/api/login' && req.method === 'POST') {
       const { name, password } = JSON.parse(await readBody(req));
       const u = db.prepare('SELECT * FROM users WHERE name=?').get(name || '');
@@ -82,6 +83,7 @@ const server = http.createServer(async (req, res) => {
         fs.renameSync(tmp, path.join(FILES, final));
         const kind = url.searchParams.get('kind') || kindOf(mime, name);
         const r = db.prepare('INSERT INTO items(user_id,sha,name,kind,mime,size,taken,uploaded,path) VALUES(?,?,?,?,?,?,?,?,?)').run(uid, sha, name, kind, mime, size, taken, Date.now(), final);
+        try { fs.appendFileSync(path.join(DATA, 'activity.log'), new Date().toISOString().slice(0, 16).replace('T', ' ') + ' upload ' + name + ' (' + size + ' o)\n'); } catch {}
         return json(res, 200, { id: Number(r.lastInsertRowid), duplicate: false });
       }
       if (url.pathname === '/api/exists' && req.method === 'POST') { // client asks which hashes are already stored

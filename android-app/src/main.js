@@ -6,7 +6,7 @@ import { Browser } from '@capacitor/browser';
 import { Camera } from '@capacitor/camera';
 import { mountApp } from './app.js';
 
-const VERSION = 6; // bump on each release; also publish /version.json
+const VERSION = 7; // bump on each release; also publish /version.json
 const CONF = 'https://ucloud-dl.pages.dev';
 const BAKED = 'https://shakira-therapy-facts-code.trycloudflare.com';
 
@@ -20,7 +20,11 @@ async function ok(url) { try { const c = new AbortController(); setTimeout(() =>
 async function resolveServer() {
   const cands = [];
   const ov = (await get('override')).replace(/\/+$/, ''); if (ov) cands.push(ov);
-  try { const r = await fetch(CONF + '/server.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json(); if (j.url) cands.push(j.url); } catch {}
+  try {
+    const j = await (await fetch(CONF + '/server.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (j.lan) cands.push(String(j.lan).replace(/\/+$/, ''));
+    if (j.url) cands.push(String(j.url).replace(/\/+$/, ''));
+  } catch {}
   const last = await get('srv'); if (last) cands.push(last); cands.push(BAKED);
   const tried = [];
   for (const c of [...new Set(cands)]) { if (await ok(c)) { await set('srv', c); return { url: c }; } tried.push(c); }
@@ -51,7 +55,8 @@ async function checkUpdate() {
   } catch {}
 }
 async function uploadPath(path, name, taken) {
-  const res = await FileTransfer.uploadFile({ url: S + '/api/upload?name=' + encodeURIComponent(name) + '&taken=' + taken, path, method: 'PUT', chunkedMode: true,
+  const p = path.startsWith('file://') ? path.slice(7) : path;
+  const res = await FileTransfer.uploadFile({ url: S + '/api/upload?name=' + encodeURIComponent(name) + '&taken=' + taken, path: p, method: 'PUT',
     headers: { authorization: 'Bearer ' + T, 'Content-Type': 'application/octet-stream' } });
   if (String(res.responseCode) !== '200') throw new Error('HTTP ' + res.responseCode);
 }

@@ -1,5 +1,5 @@
 ﻿# Ucloud launcher (Windows): Start / Stop the server + tunnel, publish the address for the phone app.
-# Free tools only: Node.js (system or portable) and cloudflared (Cloudflare). First start downloads them only if missing.
+# Free tools only: Node.js (system or portable) and cloudflared (downloaded only if missing).
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -17,11 +17,11 @@ if (-not (Test-Path $cfg)) { [guid]::NewGuid().ToString('N') + [guid]::NewGuid()
 $key = (Get-Content $cfg -Raw).Trim()
 
 # Shared state between the UI thread and the background worker (keeps the window responsive)
-$sync = [hashtable]::Synchronized(@{ Msg = ''; State = 'idle'; Url = ''; NodePid = 0; CfPid = 0; Cancel = $false })
+$sync = [hashtable]::Synchronized(@{ Msg = ''; State = 'idle'; Url = ''; LastFile = ''; NodePid = 0; CfPid = 0; Cancel = $false })
 $script:ps = $null
 $script:lastMsg = ''
 
-$f = New-Object Windows.Forms.Form; $f.Text = 'Ucloud'; $f.Size = '420,400'; $f.StartPosition = 'CenterScreen'; $f.BackColor = '#0b1020'; $f.ForeColor = 'White'; $f.FormBorderStyle = 'FixedSingle'; $f.MaximizeBox = $false
+$f = New-Object Windows.Forms.Form; $f.Text = 'Ucloud'; $f.Size = '420,410'; $f.StartPosition = 'CenterScreen'; $f.BackColor = '#0b1020'; $f.ForeColor = 'White'; $f.FormBorderStyle = 'FixedSingle'; $f.MaximizeBox = $false
 $t = New-Object Windows.Forms.Label; $t.Text = 'Ucloud'; $t.Font = 'Segoe UI,20,style=Bold'; $t.Location = '20,10'; $t.AutoSize = $true
 $st = New-Object Windows.Forms.Label; $st.Text = 'Arrêté'; $st.Font = 'Segoe UI,13'; $st.Location = '20,60'; $st.Size = '370,28'; $st.ForeColor = 'Orange'
 $ad = New-Object Windows.Forms.TextBox; $ad.ReadOnly = $true; $ad.Location = '20,95'; $ad.Size = '370,24'
@@ -30,9 +30,10 @@ $b1 = New-Object Windows.Forms.Button; $b1.Text = 'DÉMARRER'; $b1.Location = '2
 $b2 = New-Object Windows.Forms.Button; $b2.Text = 'ARRÊTER'; $b2.Location = '220,200'; $b2.Size = '170,45'; $b2.BackColor = '#b3261e'; $b2.FlatStyle = 'Flat'; $b2.Enabled = $false
 $b3 = New-Object Windows.Forms.Button; $b3.Text = 'OUVRIR DANS LE NAVIGATEUR'; $b3.Location = '20,258'; $b3.Size = '370,36'; $b3.BackColor = '#3b6cff'; $b3.FlatStyle = 'Flat'
 $b3.Add_Click({ if ($ad.Text) { Start-Process $ad.Text } })
-$b4 = New-Object Windows.Forms.Button; $b4.Text = 'OUVRIR LE DOSSIER DES FICHIERS'; $b4.Location = '20,304'; $b4.Size = '370,36'; $b4.BackColor = '#444c66'; $b4.FlatStyle = 'Flat'
+$b4 = New-Object Windows.Forms.Button; $b4.Text = 'OUVRIR LE DOSSIER DES FICHIERS'; $b4.Location = '20,302'; $b4.Size = '370,36'; $b4.BackColor = '#444c66'; $b4.FlatStyle = 'Flat'
 $b4.Add_Click({ $d = Join-Path $data 'files'; if (-not (Test-Path $d)) { $d = $data }; Start-Process explorer.exe $d })
-$f.Controls.AddRange(@($t, $st, $ad, $msg, $b1, $b2, $b3, $b4))
+$lf = New-Object Windows.Forms.Label; $lf.Location = '20,346'; $lf.Size = '375,30'; $lf.Font = 'Segoe UI,8'; $lf.ForeColor = '#9fb3ff'; $lf.Text = ''
+$f.Controls.AddRange(@($t, $st, $ad, $msg, $b1, $b2, $b3, $b4, $lf))
 
 $worker = {
   param($sync, $bin, $data, $serverDir, $key, $log)
@@ -43,10 +44,15 @@ $worker = {
   function Test-Alive($u) {
     if (-not $u) { return $false }
     try {
-      $resp = Invoke-WebRequest -Uri ($u + '/api/items') -UseBasicParsing -TimeoutSec 8
-      return ($resp.StatusCode -eq 200 -or $resp.StatusCode -eq 401)
+      $resp = Invoke-WebRequest -Uri ($u + '/api/health') -UseBasicParsing -TimeoutSec 8
+      return ($resp.StatusCode -eq 200)
     } catch {
-      try { return [bool]($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) } catch { return $false }
+      try {
+        $resp2 = Invoke-WebRequest -Uri ($u + '/api/items') -UseBasicParsing -TimeoutSec 8
+        return ($resp2.StatusCode -eq 200 -or $resp2.StatusCode -eq 401)
+      } catch {
+        try { return [bool]($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) } catch { return $false }
+      }
     }
   }
   function Wait-TunnelUrl($cfExe, $log) {
@@ -64,10 +70,13 @@ $worker = {
     return $u
   }
   function Publish($u) {
-    $body = @{ key = $key; url = $u } | ConvertTo-Json
-    Invoke-RestMethod -Method Post -Uri 'https://ucloud-dl.pages.dev/set' -Body $body -ContentType 'application/json' | Out-Null
+    $body = @{ key = $key; url = $u }
+    if ($lanUrl) { $body.lan = $lanUrl }
+    Invoke-RestMethod -Method Post -Uri 'https://ucloud-dl.pages.dev/set' -Body ($body | ConvertTo-Json) -ContentType 'application/json' | Out-Null
   }
   try {
+    $lanIp = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -match '^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)' } | Select-Object -First 1).IPAddress
+    $lanUrl = ''; if ($lanIp) { $lanUrl = "http://${lanIp}:8090" }
     $nodeExe = $null
     $sysNode = Get-Command node -ErrorAction SilentlyContinue
     if ($sysNode) {
@@ -116,26 +125,28 @@ $worker = {
     Say "Ouverture du tunnel (accès depuis le téléphone)..."
     $u = Wait-TunnelUrl $cfExe $log
     if ($sync.Cancel) { return }
-    if (-not $u) { throw "Tunnel indisponible (Cloudflare occupé). Clique ARRÊTER puis DÉMARRER. Le serveur marche en local: http://localhost:8090" }
+    if (-not $u) { throw "Tunnel indisponible (Cloudflare occupé). Clique ARRÊTER puis DÉMARRER. Le serveur marche en local: $lanUrl" }
     Say 'Vérification du tunnel...'
     $w = 0
     while (-not (Test-Alive $u) -and $w -lt 20 -and -not $sync.Cancel) { Start-Sleep 2; $w++ }
     if ($sync.Cancel) { return }
-    if (-not (Test-Alive $u)) { throw "Le tunnel ne répond pas. Clique ARRÊTER puis DÉMARRER pour réessayer. En local: http://localhost:8090" }
+    if (-not (Test-Alive $u)) { throw "Le tunnel ne répond pas. Clique ARRÊTER puis DÉMARRER pour réessayer. En local: $lanUrl" }
     $sync.Url = $u
     Say "Publication de l'adresse..."
     try {
       Publish $u
-      Say "Le téléphone trouve l'adresse tout seul. Garde cette fenêtre ouverte."
+      Say "Le téléphone trouve l'adresse tout seul (WiFi maison: $lanUrl). Garde cette fenêtre ouverte."
       try { Start-Process $u } catch {}
     } catch {
       Say "Adresse non publiée (le téléphone ne la trouvera pas tout seul): $($_.Exception.Message)"
     }
     $sync.State = 'running'
-    # Watchdog: restart the tunnel if it dies, keep serving until ARRÊTER.
+    # Watchdog: restart the tunnel if it dies, show last received file.
+    $act = Join-Path $data 'activity.log'
     while (-not $sync.Cancel) {
       Start-Sleep 25
       if ($sync.Cancel) { break }
+      if (Test-Path $act) { $last = Get-Content $act -Tail 1 -ErrorAction SilentlyContinue; if ($last) { $sync.LastFile = 'Dernier fichier reçu: ' + $last } }
       if ($sync.NodePid -and -not (Get-Process -Id $sync.NodePid -ErrorAction SilentlyContinue)) { $sync.Msg = 'Le serveur s''est arrêté tout seul. Clique DÉMARRER.'; $sync.State = 'error'; break }
       if (-not (Test-Alive $sync.Url)) {
         Say 'Tunnel perdu, reconnexion...'
@@ -170,6 +181,7 @@ $timer = New-Object Windows.Forms.Timer; $timer.Interval = 200
 $timer.Add_Tick({
   if ($sync.Msg -ne $script:lastMsg) { $script:lastMsg = $sync.Msg; $msg.Text = $sync.Msg }
   if ($sync.Url -and $ad.Text -ne $sync.Url) { $ad.Text = $sync.Url }
+  if ($sync.LastFile -and $lf.Text -ne $sync.LastFile) { $lf.Text = $sync.LastFile }
   if ($sync.State -eq 'running' -and -not $b2.Enabled) {
     $st.Text = 'EN MARCHE'; $st.ForeColor = 'LightGreen'; $b2.Enabled = $true; $b1.Enabled = $false
   } elseif ($sync.State -eq 'error' -and -not $b1.Enabled) {

@@ -1,1 +1,1 @@
-{"version":6,"notes":"Repare la synchro: permission photos demandee, statut visible (heure, envoyes, erreurs), bouton Sync maintenant. La synchro recommence a zero sur le nouveau serveur."}
+{"version":7,"notes":"Repare l envoi des photos vers le serveur + adresse WiFi maison en secours. Le lanceur PC affiche le dernier fichier recu."}
