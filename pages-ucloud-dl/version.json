@@ -1,1 +1,1 @@
-{"version":5,"notes":"Sync auto activee par defaut: toute la galerie est sauvegardee et les nouvelles photos partent toutes seules. Camera du scanner reparee. Installe par-dessus la v4 (desinstalle d abord la v3 si tu l as encore)."}
+{"version":6,"notes":"Repare la synchro: permission photos demandee, statut visible (heure, envoyes, erreurs), bouton Sync maintenant. La synchro recommence a zero sur le nouveau serveur."}
