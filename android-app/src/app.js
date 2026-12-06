@@ -1,46 +1,83 @@
-// Shared Ucloud UI (web + Android). mountApp({ base, token, onLogout, extra? })
+// Ucloud app UI (Android + web). mountApp({ base, token, onLogout, onSettings })
 import { openScanner } from './scan.js';
 const fmtSize = n => n > 1e9 ? (n / 1e9).toFixed(2) + ' Go' : n > 1e6 ? (n / 1e6).toFixed(1) + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' Ko';
-const fmtDate = ms => new Date(ms).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function mountApp(ctx) {
-  const root = document.getElementById('app'); let K = '', V = 'grid';
+  const root = document.getElementById('app');
   const base = ctx.base || '', T = ctx.token; const H = () => ({ authorization: 'Bearer ' + T });
-  root.innerHTML = `<header><b>Ucloud</b>
-   <button class="t on" data-k="">Tout</button><button class="t" data-k="photo">Photos</button><button class="t" data-k="video">Vidéos</button><button class="t" data-k="document">Docs</button>
-   <button class="t" id="vw">Liste</button>
-   <label class="btn">Envoyer<input id="up" type="file" multiple hidden></label>
-   <button id="scan">Scanner</button><span id="extra"></span><button class="t" id="out">Sortir</button></header>
-   <div id="msg"></div><div id="prog"></div><div id="grid"></div><div id="scanroot"></div>`;
-  const $ = i => root.querySelector('#' + i); const say = t => { $('msg').textContent = t; };
+  root.innerHTML = `<header class="bar"><b>Ucloud</b><span id="syncst" class="chip"></span></header>
+   <main id="main"></main>
+   <div id="fabm" class="fabm" style="display:none">
+     <button data-a="up">⬆️&nbsp; Envoyer des fichiers</button>
+     <button data-a="scan">📄&nbsp; Scanner un document</button>
+   </div>
+   <button id="fab" class="fab">+</button>
+   <nav class="nav">
+     <button data-v="photos" class="on">🖼️<span>Photos</span></button>
+     <button data-v="albums">🗂️<span>Albums</span></button>
+     <button data-v="files">📁<span>Fichiers</span></button>
+     <button data-v="prefs">⚙️<span>Paramètres</span></button>
+   </nav>
+   <input id="up" type="file" multiple hidden>
+   <div id="scanroot"></div>`;
+  const $ = i => root.querySelector('#' + i);
+  const say = t => { const c = $('syncst'); if (c) c.textContent = t; };
   ctx.say = say; ctx.reload = load;
+  let items = [], V = 'photos';
 
   async function load() {
-    let r; try { r = await fetch(base + '/api/items' + (K ? '?kind=' + K : ''), { headers: H() }); } catch (e) { say('Serveur injoignable: ' + e.message); return; }
+    let r; try { r = await fetch(base + '/api/items', { headers: H() }); } catch (e) { say('Serveur injoignable'); return; }
     if (r.status === 401) { ctx.onLogout(); return; }
-    const { items } = await r.json(); const g = $('grid'); g.innerHTML = '';
-    say(items.length + ' élément(s)' + (items.length >= 200 ? ' (200 derniers)' : ''));
-    if (V === 'list') {
-      g.className = 'list';
-      g.innerHTML = '<table><tr><th>Nom</th><th>Type</th><th>Taille</th><th>Date</th></tr>' + items.map(it =>
-        `<tr data-id="${it.id}"><td>${esc(it.name)}</td><td>${it.kind}</td><td>${fmtSize(it.size)}</td><td>${fmtDate(it.taken)}</td></tr>`).join('') + '</table>';
-      g.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => open(items.find(i => i.id == tr.dataset.id)));
-      return;
-    }
-    g.className = 'grid';
-    for (const it of items) {
-      const d = document.createElement('div'); d.className = 'c'; const src = base + '/api/file/' + it.id + '?token=' + T;
-      if (it.kind === 'photo') d.innerHTML = '<img loading="lazy" src="' + src + '">';
-      else if (it.kind === 'video') d.innerHTML = '<video preload="metadata" src="' + src + '#t=0.1"></video><span class="b">▶</span>';
-      else d.innerHTML = '<div class="doc">' + esc(it.name) + '<br><small>' + fmtSize(it.size) + '</small></div>';
-      d.onclick = () => open(it); g.appendChild(d);
+    const j = await r.json(); items = j.items || [];
+    if (V !== 'prefs') render();
+  }
+  const mediaItems = () => items.filter(i => i.kind === 'photo' || i.kind === 'video');
+  const srcOf = it => base + '/api/file/' + it.id + '?token=' + T;
+  const dayKey = ms => new Date(ms || 0).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  function cell(it) {
+    if (it.kind === 'photo') return '<div class="c" data-id="' + it.id + '"><img loading="lazy" src="' + srcOf(it) + '"></div>';
+    return '<div class="c" data-id="' + it.id + '"><video preload="metadata" src="' + srcOf(it) + '#t=0.1"></video><span class="b">▶</span></div>';
+  }
+  function render() {
+    const m = $('main');
+    if (V === 'photos') {
+      const ms = mediaItems(); let html = '', last = '';
+      for (const it of ms) { const k = dayKey(it.taken); if (k !== last) { html += '<h3>' + esc(k) + '</h3>'; last = k; } html += cell(it); }
+      m.innerHTML = html ? '<div class="gal">' + html + '</div>' : '<p class="empty">Aucune photo pour le moment.<br>Active la synchro dans Paramètres.</p>';
+      m.querySelectorAll('.c').forEach(d => d.onclick = () => open(items.find(i => i.id == d.dataset.id)));
+    } else if (V === 'albums') {
+      const byM = {}; for (const it of mediaItems()) { const k = new Date(it.taken || 0).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); (byM[k] = byM[k] || []).push(it); }
+      const ks = Object.keys(byM);
+      m.innerHTML = ks.length ? '<div class="alb">' + ks.map(k => {
+        const arr = byM[k]; const cover = arr.find(i => i.kind === 'photo') || arr[0];
+        return '<div class="acard" data-k="' + esc(k) + '">' + (cover.kind === 'photo' ? '<img loading="lazy" src="' + srcOf(cover) + '">' : '<div class="docc">▶</div>')
+          + '<div class="an">' + esc(k) + '<small>' + arr.length + ' élément(s)</small></div></div>';
+      }).join('') + '</div>' : '<p class="empty">Aucun album</p>';
+      m.querySelectorAll('.acard').forEach(c => c.onclick = () => {
+        const arr = byM[c.dataset.k]; let html = '<h3 style="grid-column:1/-1;font-size:14px;color:#9fb3ff;margin:4px 2px 8px">' + esc(c.dataset.k) + '</h3>';
+        for (const it of arr) html += cell(it);
+        m.innerHTML = '<div class="gal">' + html + '</div>';
+        m.querySelectorAll('.c').forEach(d => d.onclick = () => open(items.find(i => i.id == d.dataset.id)));
+      });
+    } else if (V === 'files') {
+      const fs = items.filter(i => i.kind !== 'photo' && i.kind !== 'video');
+      m.innerHTML = fs.length ? '<div class="flist">' + fs.map(it => '<div class="frow" data-id="' + it.id + '"><span class="fi">📄</span><div><div>' + esc(it.name) + '</div><small>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleDateString('fr-FR') + '</small></div></div>').join('') + '</div>' : '<p class="empty">Aucun fichier</p>';
+      m.querySelectorAll('.frow').forEach(d => d.onclick = () => open(items.find(i => i.id == d.dataset.id)));
+    } else if (V === 'prefs') {
+      m.innerHTML = '<div id="prefsc" class="prefs"></div>';
+      if (ctx.onSettings) ctx.onSettings($('prefsc'));
     }
   }
+  root.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
+    V = b.dataset.v; root.querySelectorAll('.nav button').forEach(x => x.classList.toggle('on', x === b));
+    $('fab').style.display = V === 'prefs' ? 'none' : 'block';
+    if (V === 'prefs') render(); else load();
+  });
   function open(it) {
-    const src = base + '/api/file/' + it.id + '?token=' + T; let v = document.getElementById('view');
-    v.style.display = 'flex'; const body = it.kind === 'photo' ? '<img src="' + src + '">' : it.kind === 'video' ? '<video controls autoplay src="' + src + '"></video>'
-      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + fmtDate(it.taken) + '</p><a style="color:#9fb3ff;font-size:18px" href="' + src + '" target="_blank">Ouvrir / télécharger</a></div>';
+    const v = document.getElementById('view'); v.style.display = 'flex';
+    const body = it.kind === 'photo' ? '<img src="' + srcOf(it) + '">' : it.kind === 'video' ? '<video controls autoplay src="' + srcOf(it) + '"></video>'
+      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleString('fr-FR') + '</p><a style="color:#9fb3ff;font-size:18px" href="' + srcOf(it) + '" target="_blank">Ouvrir / télécharger</a></div>';
     v.innerHTML = body + '<div style="position:absolute;top:10px;right:14px;font-size:28px">✕</div>';
     v.onclick = e => { if (e.target.tagName !== 'VIDEO' && e.target.tagName !== 'A') { v.style.display = 'none'; v.innerHTML = ''; } };
   }
@@ -56,22 +93,17 @@ export function mountApp(ctx) {
   }
   ctx.putBlob = putBlob;
   async function sendFiles(files, kind) {
-    const list = [...files]; const log = []; let okc = 0;
+    const list = [...files]; let okc = 0;
     for (let i = 0; i < list.length; i++) {
       const f = list[i];
-      try { const r = await putBlob(f, f.name, f.lastModified, kind, p => { $('prog').textContent = `(${i + 1}/${list.length}) ${f.name}: ${Math.round(p * 100)}%`; });
-        okc++; log.push('✓ ' + f.name + (r.duplicate ? ' (déjà présent)' : ' (' + fmtSize(f.size) + ')')); }
-      catch (e) { log.push('✗ ' + f.name + ': ' + e.message); }
+      try { await putBlob(f, f.name, f.lastModified, kind, p => say('(' + (i + 1) + '/' + list.length + ') ' + f.name + ': ' + Math.round(p * 100) + '%')); okc++; }
+      catch (e) { say('✗ ' + f.name + ': ' + e.message); }
     }
-    $('prog').innerHTML = log.map(esc).join('<br>'); say(okc + '/' + list.length + ' envoyé(s)'); load();
+    say(okc + '/' + list.length + ' envoyé(s)'); load();
   }
+  $('fab').onclick = () => { const m = $('fabm'); m.style.display = m.style.display === 'none' ? 'flex' : 'none'; };
+  $('fabm').querySelector('[data-a="up"]').onclick = () => { $('fabm').style.display = 'none'; $('up').click(); };
+  $('fabm').querySelector('[data-a="scan"]').onclick = () => { $('fabm').style.display = 'none'; openScanner($('scanroot'), { onSave: async (blob, name) => { await putBlob(blob, name, Date.now(), 'document'); say('Scan PDF enregistré: ' + name); load(); } }); };
   $('up').onchange = e => { sendFiles(e.target.files); e.target.value = ''; };
-  $('scan').onclick = () => openScanner($('scanroot'), { onSave: async (blob, name) => { await putBlob(new File([blob], name, { type: 'application/pdf' }), '' , 0, 'document').catch(e => { throw e; }); say('Scan enregistré: ' + name); load(); } });
-  // putBlob needs a filename; wrap for scanner
-  $('scan').onclick = () => openScanner($('scanroot'), { onSave: async (blob, name) => { await putBlob(blob, name, Date.now(), 'document'); say('Scan PDF enregistré: ' + name); load(); } });
-  $('vw').onclick = () => { V = V === 'grid' ? 'list' : 'grid'; $('vw').classList.toggle('on', V === 'list'); load(); };
-  $('out').onclick = () => ctx.onLogout();
-  root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { K = b.dataset.k; root.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); load(); });
-  if (ctx.extra) ctx.extra($('extra'), ctx);
   load();
 }

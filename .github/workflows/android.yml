@@ -28,6 +28,7 @@ jobs:
           sed -i 's#<application#<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application android:usesCleartextTraffic="true"#' $M
           cp native/MainActivity.java native/ShareTargetPlugin.java native/UcloudSyncPlugin.java native/UcloudSyncService.java android/app/src/main/java/app/ucloud/mobile/
           cp native/ApkInstallPlugin.java android/app/src/main/java/app/ucloud/mobile/
+          cp native/UcloudMediaPlugin.java android/app/src/main/java/app/ucloud/mobile/
           mkdir -p android/app/src/main/res/xml
           cp native/file_paths.xml android/app/src/main/res/xml/
           python3 - <<'PY'

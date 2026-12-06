@@ -1,0 +1,88 @@
+package app.ucloud.mobile;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+// Lists photos/videos from the Android MediaStore (the community Media plugin
+// never implemented getMedias on Android, it just rejects "not implemented").
+@CapacitorPlugin(
+    name = "UcloudMedia",
+    permissions = {
+        @Permission(strings = { Manifest.permission.READ_EXTERNAL_STORAGE }, alias = "storageLegacy"),
+        @Permission(strings = { Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO }, alias = "storage33")
+    }
+)
+public class UcloudMediaPlugin extends Plugin {
+
+  private boolean granted() {
+    if (Build.VERSION.SDK_INT >= 33) {
+      return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED;
+    }
+    return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+  }
+
+  @PluginMethod
+  public void listMedia(PluginCall call) {
+    if (!granted()) { requestAllPermissions(call, "permDone"); return; }
+    doList(call);
+  }
+
+  @PermissionCallback
+  private void permDone(PluginCall call) {
+    if (!granted()) { call.reject("permission photos/videos refusee"); return; }
+    doList(call);
+  }
+
+  private void doList(PluginCall call) {
+    try {
+      int limit = call.getInt("limit", 5000);
+      JSArray out = new JSArray();
+      Uri uri = MediaStore.Files.getContentUri("external");
+      String[] proj = new String[] {
+        MediaStore.MediaColumns.DATA,
+        MediaStore.MediaColumns.DISPLAY_NAME,
+        MediaStore.MediaColumns.DATE_TAKEN,
+        MediaStore.MediaColumns.DATE_MODIFIED,
+        MediaStore.MediaColumns.MIME_TYPE,
+        MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
+      };
+      String sel = MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (?,?)";
+      String[] args = new String[] {
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE),
+        String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+      };
+      Cursor c = getContext().getContentResolver().query(uri, proj, sel, args, MediaStore.MediaColumns.DATE_ADDED + " DESC");
+      if (c != null) {
+        while (c.moveToNext() && out.length() < limit) {
+          String p = c.getString(0);
+          if (p == null || p.length() == 0) continue;
+          long taken = c.getLong(2); if (taken == 0) taken = c.getLong(3) * 1000;
+          JSObject o = new JSObject();
+          o.put("path", p);
+          o.put("name", c.getString(1));
+          o.put("taken", taken);
+          o.put("mime", c.getString(4));
+          o.put("bucket", c.getString(5));
+          out.put(o);
+        }
+        c.close();
+      }
+      JSObject r = new JSObject();
+      r.put("medias", out);
+      call.resolve(r);
+    } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); }
+  }
+}

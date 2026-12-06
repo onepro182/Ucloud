@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(ShareTargetPlugin.class);
     registerPlugin(UcloudSyncPlugin.class);
     registerPlugin(ApkInstallPlugin.class);
+    registerPlugin(UcloudMediaPlugin.class);
     super.onCreate(savedInstanceState);
     handleShare(getIntent());
   }

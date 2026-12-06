@@ -12,7 +12,6 @@
     "@capacitor/core": "9.1.0",
     "@capacitor/file-transfer": "3.0.0",
     "@capacitor/preferences": "9.0.2",
-    "@capacitor-community/media": "9.1.0",
     "@capacitor/filesystem": "9.0.0"
   },
   "devDependencies": {
