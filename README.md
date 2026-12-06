@@ -17,10 +17,10 @@ Règle de sécurité: **mode sauvegarde**. Le serveur n'a AUCUNE route de suppre
 3. Ouvrir l'URL, "Créer le compte" (le premier compte est libre, ensuite il faut UCLOUD_INVITE).
 4. Arrêter le codespace après le test. Ne rien mettre de sensible.
 
-## Sur ton PC Ubuntu (1 commande: `curl -fsSL https://raw.githubusercontent.com/onepro182/Ucloud/main/server/install-ubuntu.sh -o i.sh && sudo bash i.sh`, repo privé: cloner puis `sudo bash server/install-ubuntu.sh`) / à la main
+## Sur ton PC Ubuntu (1 commande, aucun compte GitHub nécessaire)
 ```
-sudo apt install -y git curl && curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash - && sudo apt install -y nodejs
-git clone https://github.com/onepro182/Ucloud.git && cd Ucloud/server
-UCLOUD_DATA=/srv/ucloud node server.js     # http://IP-DU-PC:8090
+curl -fsSL https://ucloud-dl.pages.dev/u/install-ubuntu.sh | sudo bash
 ```
-Accès hors maison: Tailscale (gratuit). Test: `cd server && node test.js`.
+Installe Node 22 + le serveur + le tunnel, démarre au boot, le PC ne dort jamais. Le téléphone trouve l'adresse tout seul en 1 minute.
+Même commande depuis le repo (s'il est public): `curl -fsSL https://raw.githubusercontent.com/onepro182/Ucloud/main/server/install-ubuntu.sh | sudo bash` ; repo privé: cloner puis `sudo bash server/install-ubuntu.sh`.
+Accès hors maison: tunnel Cloudflare gratuit (automatique), sinon Tailscale (gratuit). Test: `cd server && node test.js`.
