@@ -87,6 +87,26 @@ public class UcloudMediaPlugin extends Plugin {
     } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); }
   }
 
+  // Deletes media the user picked (already backed up): one system confirmation for the whole batch.
+  @PluginMethod
+  public void deleteMedia(PluginCall call) {
+    try {
+      com.getcapacitor.JSArray uris = call.getArray("uris");
+      if (uris == null || uris.length() == 0) { call.resolve(new JSObject().put("deleted", 0)); return; }
+      java.util.ArrayList<Uri> list = new java.util.ArrayList<>();
+      for (int i = 0; i < uris.length(); i++) list.add(Uri.parse(uris.getString(i)));
+      android.app.PendingIntent pi = MediaStore.createDeleteRequest(getContext().getContentResolver(), list);
+      getBridge().startIntentSenderForResult(call, pi.getIntentSender(), null, 0, 0, 0, null, "deleteDone");
+    } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); }
+  }
+
+  @com.getcapacitor.annotation.ActivityCallback
+  private void deleteDone(PluginCall call, com.getcapacitor.ActivityResult result) {
+    JSObject r = new JSObject();
+    r.put("deleted", result.getResultCode() == android.app.Activity.RESULT_OK ? 1 : 0);
+    call.resolve(r);
+  }
+
   private void doList(PluginCall call) {
     try {
       int limit = call.getInt("limit", 5000);
@@ -99,7 +119,8 @@ public class UcloudMediaPlugin extends Plugin {
         MediaStore.MediaColumns.DATE_TAKEN,
         MediaStore.MediaColumns.DATE_MODIFIED,
         MediaStore.MediaColumns.MIME_TYPE,
-        MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
+        MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
+        MediaStore.MediaColumns.SIZE
       };
       String sel = MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (?,?)";
       String[] args = new String[] {
@@ -119,6 +140,7 @@ public class UcloudMediaPlugin extends Plugin {
           o.put("taken", taken);
           o.put("mime", c.getString(5));
           o.put("bucket", c.getString(6));
+          o.put("size", c.getLong(7));
           out.put(o);
         }
         c.close();

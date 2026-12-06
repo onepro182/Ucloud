@@ -7,7 +7,7 @@ import { App } from '@capacitor/app';
 import { Camera } from '@capacitor/camera';
 import { mountApp } from './app.js';
 
-const VERSION = 13; // bump on each release; also publish /version.json
+const VERSION = 14; // bump on each release; also publish /version.json
 const CONF = 'https://ucloud-dl.pages.dev';
 const BAKED = 'https://shakira-therapy-facts-code.trycloudflare.com';
 
@@ -152,6 +152,7 @@ async function renderSettings(el) {
     + '<div class="prow"><span>Mises à jour auto</span><button id="st_upd"></button></div>'
     + '<button id="st_chk" class="pbtn">Vérifier les mises à jour</button>'
     + '<div id="st_msg" class="pmsg"></div>'
+    + '<button id="st_free" class="pbtn sec">Libérer l\'espace (photos déjà sauvegardées)</button>'
     + '<button id="st_j" class="pbtn sec">Journal de synchro</button>'
     + '<button id="st_out" class="pbtn danger">Se déconnecter</button>'
     + '<div class="pver">Version installée: <b>' + INSTALLED + '</b></div>';
@@ -161,6 +162,7 @@ async function renderSettings(el) {
   $('st_upd').onclick = async () => { await set('autoUpd', (await autoUpdOn()) ? '0' : '1'); await paintU(); };
   $('st_chk').onclick = async () => { $('st_msg').textContent = 'Vérification...'; const r = await checkUpdate(true); if (r && r.latest) $('st_msg').textContent = 'Ucloud est à jour (version ' + INSTALLED + ')'; else if (r && r.error) $('st_msg').textContent = 'Erreur: ' + r.error; };
   $('st_j').onclick = openJournal;
+  $('st_free').onclick = freeSpace;
   $('st_out').onclick = () => ctxRef.onLogout();
   paintT(); paintU();
   try {
@@ -182,6 +184,30 @@ async function renderSettings(el) {
       syncNow(true);
     });
   } catch (e) { const fl = $('st_folders'); if (fl) fl.innerHTML = '<div style="color:#ffb3b3;font-size:13px">Dossiers illisibles: ' + esc(e.message || e) + '</div>'; }
+}
+// "Libérer l'espace": delete only photos/videos already backed up on the server, after confirmation.
+async function freeSpace() {
+  const m = $('st_msg');
+  try {
+    m.textContent = 'Calcul...';
+    const medias = await localMediaCached();
+    const done = await doneSet();
+    const deletable = medias.filter(x => done.has(x.path + '|' + x.taken));
+    if (!deletable.length) { m.textContent = 'Rien à libérer: aucune photo sauvegardée trouvée sur le téléphone.'; return; }
+    const total = deletable.reduce((a, x) => a + (x.size || 0), 0);
+    const mb = total > 1e9 ? (total / 1e9).toFixed(2) + ' Go' : Math.round(total / 1e6) + ' Mo';
+    const v = $('view'); v.style.display = 'flex'; v.onclick = null;
+    v.innerHTML = '<div style="background:#111936;padding:20px;border-radius:12px;width:85%;max-width:340px;text-align:center"><b>Libérer l\'espace</b><p style="color:#c9d4ff;font-size:14px">Supprimer ' + deletable.length + ' photo(s)/vidéo(s) du téléphone (' + mb + ')?<br>Elles restent sauvegardées sur le serveur.</p><button id="fy" style="background:#b3261e;color:#fff;border:0;border-radius:8px;padding:10px 16px">Supprimer</button> <button id="fn" style="background:#444;color:#fff;border:0;border-radius:8px;padding:10px 16px">Annuler</button></div>';
+    $('fn').onclick = () => { v.style.display = 'none'; v.innerHTML = ''; m.textContent = ''; };
+    $('fy').onclick = async () => {
+      v.style.display = 'none'; v.innerHTML = ''; m.textContent = 'Suppression (confirme sur l\'écran système)...';
+      try {
+        const r = await mediaPlugin().deleteMedia({ uris: deletable.map(x => x.uri) });
+        m.textContent = r && r.deleted ? deletable.length + ' élément(s) supprimé(s) du téléphone (' + mb + ' libérés)' : 'Suppression annulée';
+      } catch (e) { m.textContent = 'Erreur: ' + (e.message || e); }
+      localCache = null; if (ctxRef) ctxRef.reload();
+    };
+  } catch (e) { m.textContent = 'Erreur: ' + (e.message || e); }
 }
 // Files shared to Ucloud from other apps (Android share sheet): the native plugin copies them to the cache dir, we upload from there.
 function sharePlugin() { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ShareTarget) || null; }
