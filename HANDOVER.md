@@ -11,3 +11,9 @@
 - v7 (ccdf086): server /api/health (no auth) + activity.log per upload; launcher publishes its LAN address (server.json lan) and shows "Dernier fichier recu"; app tries LAN before tunnel; upload fix (no more chunked multipart; file:// stripped).
 - v8 (7f3d419, LIVE): Parametres page (sync auto toggle moved there, MAJ auto toggle, version number, "Verifier les mises a jour"); in-app update (download APK to cache + Android installer via native ApkInstallPlugin + FileProvider; browser fallback); sync status line now persistent + "Journal" screen (last 50 events with time + error, for screenshots); WRITE_EXTERNAL_STORAGE added to manifest (was the root cause of "photos don't sync" on his phone); done-set versioned (#2) + server replaces same name+taken item so corrupt v5 uploads heal on next sync.
 - APK install requires the same keystore signature (committed android-app/keystore/ucloud.keystore, alias ucloud / ucloud123) - v4+ all signed with it, updates install cleanly.
+
+## v9 (6 dec 2026, LIVE)
+- UI redesign: bottom nav (Photos / Albums / Fichiers / Parametres), header with sync status chip, photo grid grouped by day, albums by month, FAB "+" (Envoyer / Scanner), settings page (sync toggle, per-folder sources, MAJ auto, journal, version, logout). src/app.js rewritten; shared with web UI.
+- Gallery sync fix: the community Media plugin never implemented getMedias on Android ("not implemented" error). Replaced by native UcloudMediaPlugin (MediaStore query, own permission aliases). Auto-sync of enabled folders every 60s + foreground service.
+- Server: replaces a same-name item when same date or the old file is a raw multipart body (heals corrupt v5 uploads on re-sync).
+- version.json = 9.
