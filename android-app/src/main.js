@@ -150,7 +150,7 @@ async function renderSettings(el) {
     + '<div id="st_msg" class="pmsg"></div>'
     + '<button id="st_j" class="pbtn sec">Journal de synchro</button>'
     + '<button id="st_out" class="pbtn danger">Se déconnecter</button>'
-    + '<div class="pver">Version installée: <b>' + VERSION + '</b></div>';
+    + '<div class="pver">Version installée: <b>' + INSTALLED + '</b></div>';
   const paintT = async () => { const on = await syncOn(); const b = $('st_sync'); if (!b) return; b.textContent = on ? 'OUI' : 'NON'; b.style.background = on ? '#1f9d55' : '#b3261e'; };
   const paintU = async () => { const on = await autoUpdOn(); const b = $('st_upd'); if (!b) return; b.textContent = on ? 'OUI' : 'NON'; b.style.background = on ? '#1f9d55' : '#b3261e'; };
   $('st_sync').onclick = async () => { await set('syncOn', (await syncOn()) ? '0' : '1'); await paintT(); applySyncSvc(); if (await syncOn()) syncNow(true); };
