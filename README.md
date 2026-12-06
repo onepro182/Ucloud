@@ -17,7 +17,7 @@ Règle de sécurité: **mode sauvegarde**. Le serveur n'a AUCUNE route de suppre
 3. Ouvrir l'URL, "Créer le compte" (le premier compte est libre, ensuite il faut UCLOUD_INVITE).
 4. Arrêter le codespace après le test. Ne rien mettre de sensible.
 
-## Sur ton PC Ubuntu
+## Sur ton PC Ubuntu (1 commande: `curl -fsSL https://raw.githubusercontent.com/onepro182/Ucloud/main/server/install-ubuntu.sh -o i.sh && sudo bash i.sh`, repo privé: cloner puis `sudo bash server/install-ubuntu.sh`) / à la main
 ```
 sudo apt install -y git curl && curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash - && sudo apt install -y nodejs
 git clone https://github.com/onepro182/Ucloud.git && cd Ucloud/server
