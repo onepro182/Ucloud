@@ -112,7 +112,8 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/items' && req.method === 'GET') {
         const kind = url.searchParams.get('kind');
         const before = Number(url.searchParams.get('before')) || 9e15;
-        const rows = db.prepare(`SELECT id,name,kind,mime,size,taken,uploaded FROM items WHERE user_id=? AND taken<? ${kind === 'document' ? "AND kind IN ('document','file')" : kind ? 'AND kind=?' : ''} ORDER BY taken DESC LIMIT 200`)
+        const limit = Math.min(Number(url.searchParams.get('limit')) || 200, 10000);
+        const rows = db.prepare(`SELECT id,name,kind,mime,size,taken,uploaded FROM items WHERE user_id=? AND taken<? ${kind === 'document' ? "AND kind IN ('document','file')" : kind ? 'AND kind=?' : ''} ORDER BY taken DESC LIMIT ${limit}`)
           .all(...(kind && kind !== 'document' ? [uid, before, kind] : [uid, before]));
         return json(res, 200, { items: rows });
       }

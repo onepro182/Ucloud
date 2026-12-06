@@ -116,9 +116,10 @@ async function listMedia() { const r = await mediaPlugin().listMedia({ limit: 50
 function syncPlugin() { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.UcloudSync) || null; }
 async function syncOn() { return (await get('syncOn')) !== '0'; }
 async function autoUpdOn() { return (await get('autoUpd')) !== '0'; }
+// Done-set keyed by account (not server URL: the tunnel address changes on every restart).
 async function doneSet() {
-  const forUrl = await get('doneFor');
-  if (forUrl !== S + '#4') { await set('done', '[]'); await set('doneFor', S + '#4'); return new Set(); }
+  const forKey = await get('doneFor');
+  if (forKey !== 'acct:' + T + '#5') { await set('done', '[]'); await set('doneFor', 'acct:' + T + '#5'); return new Set(); }
   try { return new Set(JSON.parse((await get('done')) || '[]')); } catch { return new Set(); }
 }
 function hhmm() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
@@ -245,6 +246,13 @@ async function syncNow(manual) {
     let medias;
     try { medias = await listMedia(); }
     catch (e) { say('Sync impossible (' + hhmm() + '): photos illisibles (autorise l\'accès aux photos dans Paramètres > Applications > Ucloud): ' + (e.message || e)); busy = false; return; }
+    // Cross-check with the server: anything already there (by name+date) counts as done, so sync resumes after restarts/reinstalls.
+    try {
+      const rj = await (await fetch(S + '/api/items?limit=10000', { headers: { authorization: 'Bearer ' + T } })).json();
+      const onServer = new Set((rj.items || []).map(i => i.name + '|' + i.taken));
+      for (const m of medias) { const k = m.name + '|' + m.taken; if (onServer.has(k) && !done.has(m.path + '|' + m.taken)) done.add(m.path + '|' + m.taken); }
+      await set('done', JSON.stringify([...done]));
+    } catch (e) {}
     const todo = medias.filter(m => m.path && (!chosen.size || chosen.has(m.bucket || 'Autres')) && !done.has(m.path + '|' + m.taken));
     total = todo.length;
     for (const m of todo) {

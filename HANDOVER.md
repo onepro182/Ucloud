@@ -57,3 +57,8 @@
 - Photos tab now shows a "Sur le serveur seulement" section for items deleted from the phone (e.g. after Liberer l'espace) so they stay visible and downloadable.
 - Web UI (server/public): download button in the viewer.
 - version.json = 16.
+
+## v17 (6 dec 2026, in CI)
+- Sync resume fix. Root cause: the done-set was keyed to the server URL (doneFor = S), and the tunnel URL changes on every server restart + LAN vs 4G differ, so the done-set was wiped and sync restarted from zero. Now keyed by account token; plus sync cross-checks the server item list (name+date, /api/items?limit=10000) so anything already uploaded is skipped even after a reinstall.
+- server.js: /api/items accepts a limit param (cap 10000).
+- version.json = 17 (includes v16 download feature).
