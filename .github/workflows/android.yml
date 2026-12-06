@@ -25,8 +25,8 @@ jobs:
         working-directory: android-app
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <application android:usesCleartextTraffic="true"#' $M
-          cp native/MainActivity.java native/ShareTargetPlugin.java android/app/src/main/java/app/ucloud/mobile/
+          sed -i 's#<application#<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application android:usesCleartextTraffic="true"#' $M
+          cp native/MainActivity.java native/ShareTargetPlugin.java native/UcloudSyncPlugin.java native/UcloudSyncService.java android/app/src/main/java/app/ucloud/mobile/
           python3 - <<'PY'
           import io
           m = 'android/app/src/main/AndroidManifest.xml'
@@ -34,6 +34,9 @@ jobs:
           share = '<intent-filter><action android:name="android.intent.action.SEND"/><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="image/*"/><data android:mimeType="video/*"/><data android:mimeType="application/pdf"/></intent-filter></activity>'
           assert '</activity>' in s
           s = s.replace('</activity>', share, 1)
+          svc = '<service android:name=".UcloudSyncService" android:exported="false" android:foregroundServiceType="dataSync"/></application>'
+          assert '</application>' in s
+          s = s.replace('</application>', svc, 1)
           io.open(m, 'w').write(s)
           g = 'android/app/build.gradle'
           s = io.open(g).read()

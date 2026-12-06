@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
   @Override
   public void onCreate(Bundle savedInstanceState) {
     registerPlugin(ShareTargetPlugin.class);
+    registerPlugin(UcloudSyncPlugin.class);
     super.onCreate(savedInstanceState);
     handleShare(getIntent());
   }

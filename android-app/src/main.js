@@ -3,9 +3,10 @@ import { Media } from '@capacitor-community/media';
 import { FileTransfer } from '@capacitor/file-transfer';
 import { Preferences } from '@capacitor/preferences';
 import { Browser } from '@capacitor/browser';
+import { Camera } from '@capacitor/camera';
 import { mountApp } from './app.js';
 
-const VERSION = 4; // bump on each release; also publish /version.json
+const VERSION = 5; // bump on each release; also publish /version.json
 const CONF = 'https://ucloud-dl.pages.dev';
 const BAKED = 'https://shakira-therapy-facts-code.trycloudflare.com';
 
@@ -55,6 +56,10 @@ async function uploadPath(path, name, taken) {
   if (String(res.responseCode) !== '200') throw new Error('HTTP ' + res.responseCode);
 }
 async function chosenAlbums() { try { return JSON.parse(await get('albums') || '[]'); } catch { return []; } }
+// Auto-sync toggle (default ON) + foreground service so sync continues with the screen off.
+function syncPlugin() { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.UcloudSync) || null; }
+async function syncOn() { return (await get('syncOn')) !== '0'; }
+async function applySyncSvc() { const P = syncPlugin(); if (!P) return; try { if (await syncOn()) await P.start(); else await P.stop(); } catch (e) {} }
 // Files shared to Ucloud from other apps (Android share sheet): the native plugin copies them to the cache dir, we upload from there.
 function sharePlugin() { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ShareTarget) || null; }
 async function drainShares() {
@@ -75,22 +80,25 @@ async function pickFolders() {
   let albums = []; try { albums = (await Media.getAlbums()).albums || []; } catch (e) { say('Dossiers illisibles (permission photos/vidéos?): ' + (e.message || e)); return; }
   const chosen = new Set((await chosenAlbums()).map(a => a.identifier));
   const v = $('view'); v.style.display = 'flex'; v.onclick = null;
-  v.innerHTML = '<div style="background:#111936;padding:16px;border-radius:12px;max-height:80vh;overflow:auto;width:88%"><b>Dossiers à synchroniser</b><div id="al"></div><button id="alok" style="margin-top:10px;background:#1f9d55;color:#fff;border:0;border-radius:8px;padding:10px 14px">Enregistrer et synchroniser</button></div>';
+  v.innerHTML = '<div style="background:#111936;padding:16px;border-radius:12px;max-height:80vh;overflow:auto;width:88%"><b>Dossiers à synchroniser</b><div style="font-size:12px;color:#9fb3ff;margin:4px 0">Rien de coché = toute la galerie (photos et vidéos)</div><div id="al"></div><button id="alok" style="margin-top:10px;background:#1f9d55;color:#fff;border:0;border-radius:8px;padding:10px 14px">Enregistrer et synchroniser</button></div>';
   $('al').innerHTML = albums.map((a, i) => '<label style="display:block;padding:8px 0"><input type="checkbox" data-i="' + i + '" ' + (chosen.has(a.identifier) ? 'checked' : '') + '> ' + (a.name || a.identifier).replace(/</g, '') + '</label>').join('') || 'Aucun dossier trouvé';
   $('alok').onclick = async () => {
     const sel = [...document.querySelectorAll('#al input:checked')].map(c => { const a = albums[c.dataset.i]; return { identifier: a.identifier, name: a.name }; });
     await set('albums', JSON.stringify(sel)); v.style.display = 'none'; v.innerHTML = ''; syncNow();
   };
 }
-async function syncNow() {
+async function syncNow(manual) {
   const say = ctxRef.say; if (busy) return;
-  const albums = await chosenAlbums();
-  if (!albums.length) { say('Choisis d\'abord les dossiers à synchroniser (bouton Dossiers)'); return; }
+  if (!manual && !(await syncOn())) return;
+  const stored = await chosenAlbums();
+  const albums = stored.length ? stored : [{ identifier: null, name: 'Galerie' }];
   busy = true;
   try {
     const done = new Set(JSON.parse((await get('done')) || '[]')); let ok = 0, fail = 0, total = 0;
     for (const al of albums) {
-      const { medias } = await Media.getMedias({ quantity: 2000, types: 'all', albumIdentifier: al.identifier, thumbnailWidth: 8, thumbnailHeight: 8, thumbnailQuality: 10 });
+      const q = { quantity: 2000, types: 'all', thumbnailWidth: 8, thumbnailHeight: 8, thumbnailQuality: 10 };
+      if (al.identifier) q.albumIdentifier = al.identifier;
+      const { medias } = await Media.getMedias(q);
       const todo = medias.filter(m => !done.has(m.identifier)); total += todo.length;
       for (const m of todo) {
         say('Sync ' + (al.name || '') + ': ' + (ok + fail + 1) + '/' + total + '...');
@@ -108,12 +116,17 @@ async function syncNow() {
 }
 function start() {
   $('login').style.display = 'none'; $('app').style.display = 'block'; checkUpdate();
-  mountApp({ base: S, token: T, onLogout: async () => { await set('tok', ''); location.reload(); },
+  try { Camera.requestPermissions({ permissions: ['camera'] }); } catch (e) {}
+  mountApp({ base: S, token: T, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); },
     extra(el, ctx) { ctxRef = ctx;
-      el.innerHTML = '<button id="fold">Dossiers</button> <button id="sync">Sync</button> ';
-      el.querySelector('#fold').onclick = pickFolders; el.querySelector('#sync').onclick = syncNow;
-      el.querySelectorAll('button').forEach(b => b.style.cssText = 'background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 11px;font-size:14px;margin:2px');
-      syncNow(); setInterval(syncNow, 10 * 60 * 1000); drainShares(); setInterval(drainShares, 4000); } });
+      el.innerHTML = '<button id="fold">Dossiers</button> <button id="sync">Sync</button> <button id="synct"></button>';
+      el.querySelector('#fold').onclick = pickFolders; el.querySelector('#sync').onclick = () => syncNow(true);
+      const st = el.querySelector('#synct');
+      const paint = async () => { const on = await syncOn(); st.textContent = on ? 'Sync auto: OUI' : 'Sync auto: NON'; st.style.background = on ? '#1f9d55' : '#b3261e'; };
+      st.onclick = async () => { await set('syncOn', (await syncOn()) ? '0' : '1'); await paint(); applySyncSvc(); if (await syncOn()) syncNow(true); };
+      paint();
+      el.querySelectorAll('button').forEach(b => { if (!b.style.background) b.style.cssText = 'background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 11px;font-size:14px;margin:2px'; });
+      applySyncSvc(); syncNow(false); setInterval(() => syncNow(false), 60 * 1000); drainShares(); setInterval(drainShares, 4000); } });
 }
 $('bl').onclick = () => auth('login'); $('br').onclick = () => auth('register');
 (async () => {
