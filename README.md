@@ -17,12 +17,28 @@ Règle de sécurité: **mode sauvegarde**. Le serveur n'a AUCUNE route de suppre
 3. Ouvrir l'URL, "Créer le compte" (le premier compte est libre, ensuite il faut UCLOUD_INVITE).
 4. Arrêter le codespace après le test. Ne rien mettre de sensible.
 
-## Sur ton PC Ubuntu (2 commandes, aucun compte GitHub nécessaire)
+## Installer le serveur sur ton PC Ubuntu (étape par étape)
+
+1. Si l'ancien Ucloud tourne encore sur Windows, ferme-le (le téléphone passera tout seul au nouveau serveur).
+2. Sur le PC Ubuntu, ouvre un terminal (Ctrl+Alt+T).
+3. Installe curl (tape ton mot de passe de session quand demandé, rien ne s'affiche c'est normal):
 ```
 sudo apt update && sudo apt install -y curl
+```
+4. Lance l'installation (aucun compte GitHub nécessaire):
+```
 curl -fsSL https://ucloud-dl.pages.dev/u/install-ubuntu.sh | sudo bash
 ```
 (Sans curl: `wget -qO- https://ucloud-dl.pages.dev/u/install-ubuntu.sh | sudo bash`)
-Installe Node 22 + le serveur + le tunnel, démarre au boot, le PC ne dort jamais. Le téléphone trouve l'adresse tout seul en 1 minute.
-Même commande depuis le repo (s'il est public): `curl -fsSL https://raw.githubusercontent.com/onepro182/Ucloud/main/server/install-ubuntu.sh | sudo bash` ; repo privé: cloner puis `sudo bash server/install-ubuntu.sh`.
-Accès hors maison: tunnel Cloudflare gratuit (automatique), sinon Tailscale (gratuit). Test: `cd server && node test.js`.
+Attends 2-4 minutes. Ça finit par "Ucloud est installé" avec une adresse comme http://192.168.x.x:8090.
+5. Vérifie sur le PC: ouvre Firefox et va sur http://localhost:8090, la page Ucloud s'affiche = ça marche.
+   Test technique complet (optionnel):
+```
+cd /opt/ucloud/server && sudo -u ucloud node test.js
+```
+6. Téléphone: rien à faire. En 1 minute l'appli trouve le nouveau serveur toute seule et la synchro continue (à la maison en WiFi direct, dehors via le tunnel Cloudflare gratuit).
+7. 24h/24: le serveur démarre tout seul quand le PC s'allume et le PC ne se met jamais en veille, même écran fermé. Garde juste le PC branché.
+8. Photos déjà sauvegardées sur l'ancien serveur Windows: si tu as encore Windows, copie le dossier "Ucloud-data" (dossier utilisateur Windows) sur le PC Ubuntu et dis-le moi, je le mets en place. Sinon, dans l'appli: Paramètres > décoche "Camera" puis recoche-le, le téléphone renvoie tout au nouveau serveur. IMPORTANT: n'utilise pas "Libérer l'espace" avant que toutes les photos soient visibles sur le nouveau serveur.
+
+Accès hors maison: tunnel Cloudflare gratuit (automatique), sinon Tailscale (gratuit): `sudo tailscale up`.
+Même installation depuis le repo (s'il est public): `curl -fsSL https://raw.githubusercontent.com/onepro182/Ucloud/main/server/install-ubuntu.sh | sudo bash` ; repo privé: cloner puis `sudo bash server/install-ubuntu.sh`.
