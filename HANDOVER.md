@@ -50,3 +50,10 @@
 - Android 11+: documents need all-files access. MANAGE_EXTERNAL_STORAGE added (sideloaded APK, Play policy n/a); settings shows "Autoriser l'accès aux documents" button (native hasAllFilesAccess/requestAllFilesAccess -> Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION) until granted.
 - Local gallery/albums filter to image/video mime so PDFs don't render as broken thumbnails; docs land in the Fichiers tab once uploaded. Thumbs still images-only.
 - version.json = 15.
+
+## v16 (6 dec 2026, in CI)
+- Download from server to phone: native saveToGallery (MediaStore insert: Images/Video/Downloads), main.js downloadNative (fetch -> cache -> save). Viewer gets "Enregistrer sur le telephone" button (photos, videos, docs).
+- Multi-select: long-press a photo/file to enter selection mode, tap to select, "Telecharger (n)" bar downloads all selected.
+- Photos tab now shows a "Sur le serveur seulement" section for items deleted from the phone (e.g. after Liberer l'espace) so they stay visible and downloadable.
+- Web UI (server/public): download button in the viewer.
+- version.json = 16.

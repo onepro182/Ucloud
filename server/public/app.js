@@ -40,7 +40,8 @@ export function mountApp(ctx) {
   function open(it) {
     const src = base + '/api/file/' + it.id + '?token=' + T; let v = document.getElementById('view');
     v.style.display = 'flex'; const body = it.kind === 'photo' ? '<img src="' + src + '">' : it.kind === 'video' ? '<video controls autoplay src="' + src + '"></video>'
-      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + fmtDate(it.taken) + '</p><a style="color:#9fb3ff;font-size:18px" href="' + src + '" target="_blank">Ouvrir / télécharger</a></div>';
+      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + fmtDate(it.taken) + '</p></div>'
+      + '<a style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#3b6cff;color:#fff;border-radius:10px;padding:12px 18px;font-size:15px;text-decoration:none" href="' + src + '" download="' + esc(it.name) + '">⬇ Télécharger</a>';
     v.innerHTML = body + '<div style="position:absolute;top:10px;right:14px;font-size:28px">✕</div>';
     v.onclick = e => { if (e.target.tagName !== 'VIDEO' && e.target.tagName !== 'A') { v.style.display = 'none'; v.innerHTML = ''; } };
   }

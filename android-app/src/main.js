@@ -266,7 +266,14 @@ async function start() {
   $('login').style.display = 'none'; $('app').style.display = 'block';
   try { Camera.requestPermissions({ permissions: ['camera'] }); } catch (e) {}
   doneCache = await doneSet();
-  const c = { base: S, token: T, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); }, onSettings: renderSettings, localMedia: localMediaCached, isSynced };
+  const c = { base: S, token: T, downloadNative: async (it) => {
+    const r = await fetch(S + '/api/file/' + it.id + '?token=' + T);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const b = await r.blob();
+    const b64 = await new Promise((ok2, ko2) => { const fr = new FileReader(); fr.onload = () => ok2(String(fr.result).split(',')[1]); fr.onerror = ko2; fr.readAsDataURL(b); });
+    const f = await Filesystem.writeFile({ path: 'dl-' + it.id, data: b64, directory: Directory.Cache });
+    await mediaPlugin().saveToGallery({ path: f.uri.replace('file://', ''), name: it.name, mime: it.mime || 'application/octet-stream' });
+  }, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); }, onSettings: renderSettings, localMedia: localMediaCached, isSynced };
   mountApp(c);
   ctxRef = c; c.say = slog;
   get('synclog').then(j => { try { const a = JSON.parse(j || '[]'); if (a.length) c.say(a[a.length - 1].m); } catch (e) {} });

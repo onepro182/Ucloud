@@ -53,9 +53,28 @@ export function mountApp(ctx) {
     v.onclick = e => { if (e.target.tagName !== 'VIDEO' && e.target.tagName !== 'A') { v.style.display = 'none'; v.innerHTML = ''; } };
   }
   function openLocal(m) { openViewer(String(m.mime || '').startsWith('video') ? '<video controls autoplay src="' + cs(m.uri) + '"></video>' : '<img src="' + cs(m.uri) + '">'); }
+  async function downloadOne(it) {
+    if (ctx.downloadNative) { say('Téléchargement: ' + it.name + '...'); await ctx.downloadNative(it); say('Enregistré sur le téléphone: ' + it.name); }
+    else { const a = document.createElement('a'); a.href = srcOf(it); a.download = it.name; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); }
+  }
   function openServer(it) {
-    openViewer(it.kind === 'photo' ? '<img src="' + srcOf(it) + '">' : it.kind === 'video' ? '<video controls autoplay src="' + srcOf(it) + '"></video>'
-      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleString('fr-FR') + '</p><a style="color:#9fb3ff;font-size:18px" href="' + srcOf(it) + '" target="_blank">Ouvrir / télécharger</a></div>');
+    const body = it.kind === 'photo' ? '<img src="' + srcOf(it) + '">' : it.kind === 'video' ? '<video controls autoplay src="' + srcOf(it) + '"></video>'
+      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleString('fr-FR') + '</p></div>';
+    openViewer(body + '<button id="dlb" style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:15px">⬇ Enregistrer sur le téléphone</button>');
+    const b = document.getElementById('dlb'); if (b) b.onclick = async e => { e.stopPropagation(); try { await downloadOne(it); } catch (err) { say('Erreur téléchargement: ' + (err.message || err)); } };
+  }
+  let selMode = false; const sel = new Set();
+  function paintBar() {
+    let bar = $('selbar');
+    if (!selMode) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'selbar'; bar.style.cssText = 'position:sticky;top:0;z-index:5;background:#111936;padding:8px;display:flex;gap:10px;align-items:center;border-radius:10px;margin-bottom:6px'; $('main').prepend(bar); }
+    bar.innerHTML = '<button id="seldl" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px">⬇ Télécharger (' + sel.size + ')</button><button id="selx" style="background:#444;color:#fff;border:0;border-radius:8px;padding:8px 12px">Annuler</button>';
+    bar.querySelector('#seldl').onclick = async () => { const list = items.filter(i => sel.has(String(i.id))); let okc = 0; for (const it of list) { try { await downloadOne(it); okc++; } catch (e) {} } say(okc + '/' + list.length + ' enregistré(s)'); selMode = false; sel.clear(); render(); };
+    bar.querySelector('#selx').onclick = () => { selMode = false; sel.clear(); render(); };
+  }
+  function bindCell(d, it) {
+    d.oncontextmenu = e => { e.preventDefault(); selMode = true; sel.add(String(it.id)); d.style.outline = '2px solid #3b6cff'; paintBar(); };
+    d.onclick = () => { if (selMode) { const id = String(it.id); if (sel.has(id)) { sel.delete(id); d.style.outline = ''; } else { sel.add(id); d.style.outline = '2px solid #3b6cff'; } paintBar(); } else openServer(it); };
   }
   function gridLocal(list) {
     let html = '', last = '';
@@ -66,14 +85,16 @@ export function mountApp(ctx) {
     const m = $('main');
     if (V === 'photos') {
       if (local) {
-        m.innerHTML = local.length ? gridLocal(local) : '<p class="empty">Aucune photo sur ce téléphone</p>';
-        m.querySelectorAll('.c').forEach(d => d.onclick = () => openLocal(local.find(x => x.uri === d.dataset.l)));
+        const serverOnly = items.filter(i => (i.kind === 'photo' || i.kind === 'video') && !local.some(x => x.name === i.name));
+        m.innerHTML = (local.length ? gridLocal(local) : '') + (serverOnly.length ? '<h3>☁ Sur le serveur seulement</h3><div class="gal">' + serverOnly.map(serverCell).join('') + '</div>' : (local.length ? '' : '<p class="empty">Aucune photo sur ce téléphone</p>'));
+        m.querySelectorAll('.c[data-l]').forEach(d => d.onclick = () => { if (selMode) return; openLocal(local.find(x => x.uri === d.dataset.l)); });
+        m.querySelectorAll('.c[data-s]').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
       } else {
         const ms = items.filter(i => i.kind === 'photo' || i.kind === 'video');
         let html = '', last = '';
         for (const it of ms) { const k = dayKey(it.taken); if (k !== last) { html += '<h3>' + esc(k) + '</h3>'; last = k; } html += serverCell(it); }
         m.innerHTML = html ? '<div class="gal">' + html + '</div>' : '<p class="empty">Aucune photo pour le moment.<br>Active la synchro dans Paramètres.</p>';
-        m.querySelectorAll('.c').forEach(d => d.onclick = () => openServer(items.find(i => i.id == d.dataset.s)));
+        m.querySelectorAll('.c').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
       }
     } else if (V === 'albums') {
       if (local) {
@@ -100,13 +121,13 @@ export function mountApp(ctx) {
           const arr = byM[c.dataset.k]; let html = '<h3 style="grid-column:1/-1;font-size:14px;color:#9fb3ff;margin:4px 2px 8px">' + esc(c.dataset.k) + '</h3>';
           for (const it of arr) html += serverCell(it);
           m.innerHTML = '<div class="gal">' + html + '</div>';
-          m.querySelectorAll('.c').forEach(d => d.onclick = () => openServer(items.find(i => i.id == d.dataset.s)));
+          m.querySelectorAll('.c').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
         });
       }
     } else if (V === 'files') {
       const fs = items.filter(i => i.kind !== 'photo' && i.kind !== 'video');
       m.innerHTML = fs.length ? '<div class="flist">' + fs.map(it => '<div class="frow" data-s="' + it.id + '"><span class="fi">📄</span><div><div>' + esc(it.name) + '</div><small>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleDateString('fr-FR') + '</small></div></div>').join('') + '</div>' : '<p class="empty">Aucun fichier</p>';
-      m.querySelectorAll('.frow').forEach(d => d.onclick = () => openServer(items.find(i => i.id == d.dataset.s)));
+      m.querySelectorAll('.frow').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
     } else if (V === 'prefs') {
       m.innerHTML = '<div id="prefsc" class="prefs"></div>';
       if (ctx.onSettings) ctx.onSettings($('prefsc'));

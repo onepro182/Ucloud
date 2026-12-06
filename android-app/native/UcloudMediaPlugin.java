@@ -107,6 +107,33 @@ public class UcloudMediaPlugin extends Plugin {
     );
   }
 
+  // Saves a downloaded file into the phone gallery (images/videos) or Downloads (documents).
+  @PluginMethod
+  public void saveToGallery(PluginCall call) {
+    try {
+      String path = call.getString("path");
+      String name = call.getString("name", "fichier");
+      String mime = call.getString("mime", "application/octet-stream");
+      android.content.ContentValues v = new android.content.ContentValues();
+      v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+      v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+      android.net.Uri collection;
+      if (mime.startsWith("image/")) collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+      else if (mime.startsWith("video/")) collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+      else if (Build.VERSION.SDK_INT >= 29) collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+      else collection = MediaStore.Files.getContentUri("external");
+      android.content.ContentResolver cr = getContext().getContentResolver();
+      android.net.Uri item = cr.insert(collection, v);
+      if (item == null) { call.reject("insert impossible"); return; }
+      java.io.InputStream in = new java.io.FileInputStream(path);
+      java.io.OutputStream o = cr.openOutputStream(item);
+      byte[] buf = new byte[65536]; int n;
+      while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+      in.close(); o.close();
+      call.resolve(new JSObject().put("ok", true));
+    } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); }
+  }
+
   // Android 11+: documents outside media collections need all-files access (sideloaded app, Play rules don't apply).
   @PluginMethod
   public void hasAllFilesAccess(PluginCall call) {
