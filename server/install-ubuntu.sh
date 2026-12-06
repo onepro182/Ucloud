@@ -91,8 +91,8 @@ systemctl enable --now ucloud ucloud-tunnel
 
 # Never sleep (always-on server): ignore lid + suspend
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1 || true
-sed -i 's/^#\?HandleLidSwitch=.*/HandleLidSwitch=ignore/' /etc/systemd/logind.conf 2>/dev/null || true
-systemctl restart systemd-logind 2>/dev/null || true
+grep -q '^HandleLidSwitch=' /etc/systemd/logind.conf 2>/dev/null && sed -i 's/^#\?HandleLidSwitch=.*/HandleLidSwitch=ignore/' /etc/systemd/logind.conf || echo 'HandleLidSwitch=ignore' >> /etc/systemd/logind.conf
+systemctl reload systemd-logind 2>/dev/null || true   # reload, NOT restart: restarting logind kills the graphical session (black screen)
 
 sleep 3
 echo ""
