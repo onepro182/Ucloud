@@ -17,3 +17,10 @@
 - Gallery sync fix: the community Media plugin never implemented getMedias on Android ("not implemented" error). Replaced by native UcloudMediaPlugin (MediaStore query, own permission aliases). Auto-sync of enabled folders every 60s + foreground service.
 - Server: replaces a same-name item when same date or the old file is a raw multipart body (heals corrupt v5 uploads on re-sync).
 - version.json = 9.
+
+## v10 (6 dec 2026, LIVE)
+- Fast Parametres folder list: native listBuckets (single-column grouped count) + cached render; no more full MediaStore scan on open.
+- Grid speed: app generates 320px JPEG thumbnails on the phone at sync time, server stores them (PUT /api/thumb-upload?id=) and serves GET /api/thumb/<id> (falls back to full file); /api/file + /api/thumb send cache headers. Done-set bumped (#4) so the gallery gets thumbnails on the next sync.
+- Tabs render instantly from a local cache; no refetch per tab.
+- CI fix: java imports + separate permission callback for listBuckets.
+- version.json = 10.
