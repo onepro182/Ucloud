@@ -30,3 +30,8 @@
 - Grid fallback: if a thumbnail is missing (e.g. server not yet updated), the photo cell falls back to the full file instead of a broken icon.
 - Deployed APK = release asset from commit d7f3d24 (the later cosmetic-only run's release step raced it; nothing functional missing).
 - version.json = 11.
+
+## v12 (6 dec 2026, LIVE)
+- Photos/Albums tabs read the phone's MediaStore directly (content URIs via Capacitor bridge): instant grid, no server round-trip, works even for not-yet-synced photos. Cloud badge (☁) marks synced items. Web UI keeps the server-fed grid with /api/thumb.
+- Sync: pauses when battery < 20% and not charging (auto runs), thumbnails to the server only for new uploads (not re-sync backlog), done-set shared in memory for badges.
+- version.json = 12.
