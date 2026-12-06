@@ -1,13 +1,62 @@
 #!/usr/bin/env bash
-# Ucloud on Ubuntu/Debian, one command: sudo bash install-ubuntu.sh
-# Installs Node 22, runs Ucloud as a service (starts at boot), data in /srv/ucloud, installs Tailscale (free) for remote access.
+# Ucloud server on Ubuntu Desktop/Server, one command:
+#   curl -fsSL https://ucloud-dl.pages.dev/u/install-ubuntu.sh | sudo bash
+# Installs Node 22 + cloudflared (free tunnel), runs Ucloud at boot, publishes the address for the phone app.
 set -euo pipefail
 [ "$EUID" -eq 0 ] || { echo "Lance avec sudo"; exit 1; }
-apt-get update && apt-get install -y curl ca-certificates git
-command -v node >/dev/null && node -v | grep -q '^v2[2-9]' || { curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs; }
+
+apt-get update
+apt-get install -y curl ca-certificates unzip
+
+# Node 22 (server.js needs node:sqlite, Node >= 22.13)
+if ! (command -v node >/dev/null && node -v | grep -q '^v2[2-9]'); then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  apt-get install -y nodejs
+fi
+
+# Server files (public zip on the download page, no account needed)
 id ucloud >/dev/null 2>&1 || useradd -r -m -s /usr/sbin/nologin ucloud
-rm -rf /opt/ucloud && git clone https://github.com/onepro182/Ucloud.git /opt/ucloud
-mkdir -p /srv/ucloud && chown -R ucloud:ucloud /srv/ucloud /opt/ucloud
+mkdir -p /opt/ucloud /srv/ucloud
+curl -fsSL https://ucloud-dl.pages.dev/u/Ucloud-PC.zip -o /tmp/ucloud.zip
+rm -rf /tmp/ucloud-x && unzip -o /tmp/ucloud.zip 'server/*' -d /tmp/ucloud-x >/dev/null
+rm -rf /opt/ucloud/server && mv /tmp/ucloud-x/server /opt/ucloud/server
+
+# cloudflared (free tunnel so the phone reaches the server outside the house)
+if ! command -v cloudflared >/dev/null; then
+  curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
+  chmod +x /usr/local/bin/cloudflared
+fi
+
+# Publish key: generated once, kept only on this machine
+[ -f /srv/ucloud/key ] || head -c 24 /dev/urandom | base64 > /srv/ucloud/key
+
+cat > /opt/ucloud/tunnel.sh <<'TUN'
+#!/usr/bin/env bash
+set -uo pipefail
+while true; do
+  LAN="http://$(hostname -I | awk '{print $1}'):8090"
+  cloudflared tunnel --url http://localhost:8090 --no-autoupdate > /srv/ucloud/tunnel.log 2>&1 &
+  CF=$!
+  U=''
+  for i in $(seq 1 45); do
+    sleep 1
+    U=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /srv/ucloud/tunnel.log 2>/dev/null | head -1)
+    [ -n "$U" ] && break
+  done
+  if [ -n "$U" ]; then
+    curl -s -X POST -H 'content-type: application/json' \
+      --data "{\"key\":\"$(cat /srv/ucloud/key)\",\"url\":\"$U\",\"lan\":\"$LAN\"}" \
+      https://ucloud-dl.pages.dev/set > /dev/null || true
+    wait $CF
+  else
+    sleep 5
+  fi
+  sleep 3
+done
+TUN
+chmod +x /opt/ucloud/tunnel.sh
+chown -R ucloud:ucloud /opt/ucloud /srv/ucloud
+
 cat > /etc/systemd/system/ucloud.service <<UNIT
 [Unit]
 Description=Ucloud server
@@ -23,7 +72,30 @@ RestartSec=3
 [Install]
 WantedBy=multi-user.target
 UNIT
-systemctl daemon-reload && systemctl enable --now ucloud
-command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
-echo "Ucloud: http://$(hostname -I | awk '{print $1}'):8090"
-echo "Accès hors maison: sudo tailscale up  (puis installe Tailscale sur le téléphone, adresse http://NOM-TAILSCALE:8090)"
+
+cat > /etc/systemd/system/ucloud-tunnel.service <<UNIT
+[Unit]
+Description=Ucloud tunnel (phone access outside the house)
+After=ucloud.service network-online.target
+[Service]
+User=ucloud
+ExecStart=/opt/ucloud/tunnel.sh
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now ucloud ucloud-tunnel
+
+# Never sleep (always-on server): ignore lid + suspend
+systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1 || true
+sed -i 's/^#\?HandleLidSwitch=.*/HandleLidSwitch=ignore/' /etc/systemd/logind.conf 2>/dev/null || true
+systemctl restart systemd-logind 2>/dev/null || true
+
+sleep 3
+echo ""
+echo "Ucloud est installé et tourne: http://$(hostname -I | awk '{print $1}'):8090"
+echo "Le téléphone trouve l'adresse tout seul dans 1 minute."
+echo "Vérifier: systemctl status ucloud"
