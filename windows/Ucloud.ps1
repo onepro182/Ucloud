@@ -21,7 +21,7 @@ $sync = [hashtable]::Synchronized(@{ Msg = ''; State = 'idle'; Url = ''; NodePid
 $script:ps = $null
 $script:lastMsg = ''
 
-$f = New-Object Windows.Forms.Form; $f.Text = 'Ucloud'; $f.Size = '420,350'; $f.StartPosition = 'CenterScreen'; $f.BackColor = '#0b1020'; $f.ForeColor = 'White'; $f.FormBorderStyle = 'FixedSingle'; $f.MaximizeBox = $false
+$f = New-Object Windows.Forms.Form; $f.Text = 'Ucloud'; $f.Size = '420,400'; $f.StartPosition = 'CenterScreen'; $f.BackColor = '#0b1020'; $f.ForeColor = 'White'; $f.FormBorderStyle = 'FixedSingle'; $f.MaximizeBox = $false
 $t = New-Object Windows.Forms.Label; $t.Text = 'Ucloud'; $t.Font = 'Segoe UI,20,style=Bold'; $t.Location = '20,10'; $t.AutoSize = $true
 $st = New-Object Windows.Forms.Label; $st.Text = 'Arrêté'; $st.Font = 'Segoe UI,13'; $st.Location = '20,60'; $st.Size = '370,28'; $st.ForeColor = 'Orange'
 $ad = New-Object Windows.Forms.TextBox; $ad.ReadOnly = $true; $ad.Location = '20,95'; $ad.Size = '370,24'
@@ -30,7 +30,9 @@ $b1 = New-Object Windows.Forms.Button; $b1.Text = 'DÉMARRER'; $b1.Location = '2
 $b2 = New-Object Windows.Forms.Button; $b2.Text = 'ARRÊTER'; $b2.Location = '220,200'; $b2.Size = '170,45'; $b2.BackColor = '#b3261e'; $b2.FlatStyle = 'Flat'; $b2.Enabled = $false
 $b3 = New-Object Windows.Forms.Button; $b3.Text = 'OUVRIR DANS LE NAVIGATEUR'; $b3.Location = '20,258'; $b3.Size = '370,36'; $b3.BackColor = '#3b6cff'; $b3.FlatStyle = 'Flat'
 $b3.Add_Click({ if ($ad.Text) { Start-Process $ad.Text } })
-$f.Controls.AddRange(@($t, $st, $ad, $msg, $b1, $b2, $b3))
+$b4 = New-Object Windows.Forms.Button; $b4.Text = 'OUVRIR LE DOSSIER DES FICHIERS'; $b4.Location = '20,304'; $b4.Size = '370,36'; $b4.BackColor = '#444c66'; $b4.FlatStyle = 'Flat'
+$b4.Add_Click({ $d = Join-Path $data 'files'; if (-not (Test-Path $d)) { $d = $data }; Start-Process explorer.exe $d })
+$f.Controls.AddRange(@($t, $st, $ad, $msg, $b1, $b2, $b3, $b4))
 
 $worker = {
   param($sync, $bin, $data, $serverDir, $key, $log)
