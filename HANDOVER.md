@@ -24,3 +24,9 @@
 - Tabs render instantly from a local cache; no refetch per tab.
 - CI fix: java imports + separate permission callback for listBuckets.
 - version.json = 10.
+
+## v11 (6 dec 2026, LIVE)
+- Update-loop fix: v10's APK still carried VERSION=9 internally (constant not bumped), so version.json=10 re-prompted forever. Now the CI stamps android versionName from pages-ucloud-dl/version.json and the app reads the REAL installed version via the App plugin (getInfo) instead of a constant; the update prompt compares against that. Loop impossible even if a bump is forgotten.
+- Grid fallback: if a thumbnail is missing (e.g. server not yet updated), the photo cell falls back to the full file instead of a broken icon.
+- Deployed APK = release asset from commit d7f3d24 (the later cosmetic-only run's release step raced it; nothing functional missing).
+- version.json = 11.
