@@ -37,7 +37,19 @@ $worker = {
   function Say($s) { $sync.Msg = $s }
   function Get-File($url, $dest) { Say "Téléchargement: $url"; (New-Object Net.WebClient).DownloadFile($url, $dest) }
   try {
-    $nodeExe = Join-Path $bin 'node\node.exe'
+    $nodeExe = $null
+    $sysNode = Get-Command node -ErrorAction SilentlyContinue
+    if ($sysNode) {
+      try {
+        $v = & $sysNode.Source --version 2>$null
+        if ($v -match '^v(\d+)\.(\d+)') {
+          if ([int]$Matches[1] -gt 22 -or ([int]$Matches[1] -eq 22 -and [int]$Matches[2] -ge 13)) { $nodeExe = $sysNode.Source }
+        }
+      } catch {}
+    }
+    if ($nodeExe) { Say "Node.js déjà installé ($v), aucun téléchargement." }
+    if (-not $nodeExe) {
+      $nodeExe = Join-Path $bin 'node\node.exe'
     if (-not (Test-Path $nodeExe)) {
       Say 'Vérification de Node.js...'
       $sums = (New-Object Net.WebClient).DownloadString('https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt')
@@ -53,8 +65,14 @@ $worker = {
       $ex = Join-Path $bin ($name -replace '\.zip$', '')
       if (Test-Path $ex) { Move-Item $ex $nodeDir -Force }
     }
-    $cfExe = Join-Path $bin 'cloudflared.exe'
-    if (-not (Test-Path $cfExe)) { Get-File 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' $cfExe }
+    }
+    $cfExe = $null
+    $sysCf = Get-Command cloudflared -ErrorAction SilentlyContinue
+    if ($sysCf) { $cfExe = $sysCf.Source; Say 'cloudflared déjà installé, aucun téléchargement.' }
+    if (-not $cfExe) {
+      $cfExe = Join-Path $bin 'cloudflared.exe'
+      if (-not (Test-Path $cfExe)) { Get-File 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' $cfExe }
+    }
     if ($sync.Cancel) { return }
     Say 'Démarrage du serveur...'
     $env:PORT = '8090'; $env:UCLOUD_DATA = $data
