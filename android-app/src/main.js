@@ -7,7 +7,7 @@ import { App } from '@capacitor/app';
 import { Camera } from '@capacitor/camera';
 import { mountApp } from './app.js';
 
-const VERSION = 12; // bump on each release; also publish /version.json
+const VERSION = 13; // bump on each release; also publish /version.json
 const CONF = 'https://ucloud-dl.pages.dev';
 const BAKED = 'https://shakira-therapy-facts-code.trycloudflare.com';
 
@@ -199,7 +199,7 @@ async function drainShares() {
   } catch (e) {}
 }
 async function syncNow(manual) {
-  const say = ctxRef.say; if (busy) return;
+  const say = ctxRef.say; if (busy) { if (manual) say('Sync déjà en cours...'); return; }
   if (!manual && !(await syncOn())) return;
   busy = true;
   let okc = 0, fail = 0, total = 0, lastErr = '';
@@ -236,6 +236,7 @@ async function start() {
   ctxRef = c; c.say = slog;
   get('synclog').then(j => { try { const a = JSON.parse(j || '[]'); if (a.length) c.say(a[a.length - 1].m); } catch (e) {} });
   applySyncSvc(); syncNow(false); setInterval(() => syncNow(false), 60 * 1000); drainShares(); setInterval(drainShares, 4000);
+  try { App.addListener('resume', () => { localCache = null; c.reload(); syncNow(false); }); } catch (e) {}
   if (await autoUpdOn()) checkUpdate();
 }
 $('bl').onclick = () => auth('login'); $('br').onclick = () => auth('register');
