@@ -1,0 +1,5 @@
+UCLOUD pour Windows
+1. Décompresse ce dossier (clic droit > Extraire tout), garde les dossiers "windows" et "server" ensemble.
+2. Double-clique sur windows\Ucloud.bat. Au premier démarrage il télécharge Node.js et cloudflared (gratuits, ~100 Mo).
+3. Clique DÉMARRER. Quand c'est "EN MARCHE", ouvre l'app Ucloud sur le téléphone: elle trouve l'adresse seule.
+4. Clique ARRÊTER quand tu pars (ou ferme la fenêtre). Tes fichiers sont dans C:\Users\TOI\Ucloud-data.
