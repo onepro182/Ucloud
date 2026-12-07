@@ -1,1 +1,1 @@
-{"version": 18, "notes": "Les téléchargements reprennent où ils s'étaient arrêtés (plus de redémarrage à zéro si coupé)."}
+{"version": 19, "notes": "Verrou biométrique (Face ID / empreinte) + suppression et albums sur le serveur."}

@@ -3,8 +3,39 @@ import { openScanner } from './scan.js';
 const fmtSize = n => n > 1e9 ? (n / 1e9).toFixed(2) + ' Go' : n > 1e6 ? (n / 1e6).toFixed(1) + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' Ko';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function bioRegister() {
+  if (!window.PublicKeyCredential) throw new Error('non supporté sur cet appareil');
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Ucloud' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'ucloud', displayName: 'Ucloud' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000 } });
+  localStorage.uclock = b64u(cred.rawId);
+}
+async function bioUnlock() {
+  try {
+    const a = await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: 'public-key', id: unb64(localStorage.uclock) }],
+      userVerification: 'required', timeout: 60000 } });
+    return !!a;
+  } catch { return false; }
+}
+
 export function mountApp(ctx) {
   const root = document.getElementById('app');
+  if (localStorage.uclock && !window.__uclockOk) {
+    root.innerHTML = '<div style="max-width:300px;margin:38vh auto 0;text-align:center"><h2>Ucloud</h2>'
+      + '<button id="lk" style="background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:14px 22px;font-size:16px">Déverrouiller</button>'
+      + '<div id="lkerr" style="color:#ffb3b3;font-size:13px;margin-top:10px"></div></div>';
+    document.getElementById('lk').onclick = async () => {
+      if (await bioUnlock()) { window.__uclockOk = true; mountApp(ctx); }
+      else document.getElementById('lkerr').textContent = 'Empreinte / Face ID refusée. Réessaie.';
+    };
+    return;
+  }
   const base = ctx.base || '', T = ctx.token; const H = () => ({ authorization: 'Bearer ' + T });
   root.innerHTML = `<header class="bar"><b>Ucloud</b><span id="syncst" class="chip"></span></header>
    <main id="main"></main>
@@ -68,7 +99,23 @@ export function mountApp(ctx) {
     let bar = $('selbar');
     if (!selMode) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement('div'); bar.id = 'selbar'; bar.style.cssText = 'position:sticky;top:0;z-index:5;background:#111936;padding:8px;display:flex;gap:10px;align-items:center;border-radius:10px;margin-bottom:6px'; $('main').prepend(bar); }
-    bar.innerHTML = '<button id="seldl" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px">⬇ Télécharger (' + sel.size + ')</button><button id="selx" style="background:#444;color:#fff;border:0;border-radius:8px;padding:8px 12px">Annuler</button>';
+    bar.innerHTML = '<button id="seldl" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px">⬇ Télécharger (' + sel.size + ')</button>'
+      + '<button id="selmv" style="background:#111936;color:#fff;border:1px solid #222c55;border-radius:8px;padding:8px 12px">🗂 Album</button>'
+      + '<button id="seldel" style="background:#b3261e;color:#fff;border:0;border-radius:8px;padding:8px 12px">🗑</button>'
+      + '<button id="selx" style="background:#444;color:#fff;border:0;border-radius:8px;padding:8px 12px">Annuler</button>';
+    bar.querySelector('#selmv').onclick = async () => {
+      const name = prompt("Nom de l'album (vide = retirer de l'album) :"); if (name === null) return;
+      const list = items.filter(i => sel.has(String(i.id))); let okc = 0;
+      for (const it of list) { try { const r = await fetch(base + '/api/item/' + it.id + '/album', { method: 'PUT', headers: { ...H(), 'content-type': 'application/json' }, body: JSON.stringify({ album: name }) }); if (r.ok) okc++; } catch (e) {} }
+      say(okc + '/' + list.length + ' déplacé(s)'); selMode = false; sel.clear(); load();
+    };
+    bar.querySelector('#seldel').onclick = async () => {
+      const list = items.filter(i => sel.has(String(i.id)));
+      if (!confirm('Supprimer ' + list.length + ' élément(s) du serveur ? Cette action est définitive.')) return;
+      let okc = 0;
+      for (const it of list) { try { const r = await fetch(base + '/api/file/' + it.id, { method: 'DELETE', headers: H() }); if (r.ok) okc++; } catch (e) {} }
+      say(okc + '/' + list.length + ' supprimé(s)'); selMode = false; sel.clear(); load();
+    };
     bar.querySelector('#seldl').onclick = async () => { const list = items.filter(i => sel.has(String(i.id))); let okc = 0; for (const it of list) { try { await downloadOne(it); okc++; } catch (e) {} } say(okc + '/' + list.length + ' enregistré(s)'); selMode = false; sel.clear(); render(); };
     bar.querySelector('#selx').onclick = () => { selMode = false; sel.clear(); render(); };
   }
@@ -110,7 +157,7 @@ export function mountApp(ctx) {
           m.querySelectorAll('.c').forEach(d => d.onclick = () => openLocal(arr.find(x => x.uri === d.dataset.l)));
         });
       } else {
-        const byM = {}; for (const it of items.filter(i => i.kind === 'photo' || i.kind === 'video')) { const k = new Date(it.taken || 0).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); (byM[k] = byM[k] || []).push(it); }
+        const byM = {}; for (const it of items.filter(i => i.kind === 'photo' || i.kind === 'video')) { const k = it.album ? '📁 ' + it.album : new Date(it.taken || 0).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); (byM[k] = byM[k] || []).push(it); }
         const ks = Object.keys(byM);
         m.innerHTML = ks.length ? '<div class="alb">' + ks.map(k => {
           const arr = byM[k]; const cover = arr.find(i => i.kind === 'photo') || arr[0];
@@ -130,7 +177,19 @@ export function mountApp(ctx) {
       m.querySelectorAll('.frow').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
     } else if (V === 'prefs') {
       m.innerHTML = '<div id="prefsc" class="prefs"></div>';
+      const head = document.createElement('div');
+      head.innerHTML = '<div class="ptitle">Verrouillage</div>'
+        + '<button class="pbtn sec" id="pfl">' + (localStorage.uclock ? 'Désactiver le verrou biométrique' : 'Activer le verrou biométrique (Face ID / empreinte)') + '</button>'
+        + '<div class="phint">Demande Face ID ou l\'empreinte à l\'ouverture de l\'app.</div>';
+      $('prefsc') ? $('prefsc').appendChild(head) : null;
       if (ctx.onSettings) ctx.onSettings($('prefsc'));
+      head.querySelector('#pfl').onclick = async () => {
+        try {
+          if (localStorage.uclock) { if (confirm('Désactiver le verrou biométrique ?')) { localStorage.removeItem('uclock'); window.__uclockOk = false; } }
+          else { await bioRegister(); window.__uclockOk = true; alert('Verrou activé. Il sera demandé à la prochaine ouverture.'); }
+          render();
+        } catch (e) { alert('Verrou impossible sur cet appareil: ' + (e.message || e)); }
+      };
     }
   }
   root.querySelectorAll('.nav button').forEach(b => b.onclick = () => {

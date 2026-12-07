@@ -1,0 +1,99 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0b1020">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<title>Ucloud</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8}
+#app{padding-bottom:78px}
+.bar{position:sticky;top:0;background:#0b1020ee;backdrop-filter:blur(8px);padding:12px 16px;display:flex;align-items:center;gap:10px;z-index:3;border-bottom:1px solid #1a2244}
+.bar b{font-size:20px}
+.chip{font-size:11px;color:#ffd479;background:#111936;border:1px solid #222c55;border-radius:999px;padding:4px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+main{padding:10px}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.gal h3{grid-column:1/-1;font-size:13px;color:#9fb3ff;margin:14px 2px 6px;font-weight:600}
+.c{position:relative;aspect-ratio:1;background:#1a2244;overflow:hidden;border-radius:4px}
+.c img,.c video{width:100%;height:100%;object-fit:cover;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.c .b{position:absolute;bottom:3px;right:5px;font-size:11px;background:#000a;padding:1px 6px;border-radius:6px}
+.alb{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:2px}
+.acard{background:#111936;border-radius:12px;overflow:hidden}
+.acard img{width:100%;aspect-ratio:1.2;object-fit:cover;display:block}
+.docc{width:100%;aspect-ratio:1.2;display:flex;align-items:center;justify-content:center;font-size:28px;background:#1a2244}
+.an{padding:8px 10px;font-size:14px}.an small{display:block;color:#9fb3ff;font-size:11px}
+.flist{display:flex;flex-direction:column}
+.frow{display:flex;gap:12px;align-items:center;padding:12px 6px;border-bottom:1px solid #1a2244}
+.frow .fi{font-size:22px}.frow small{color:#9fb3ff}
+.empty{color:#9fb3ff;text-align:center;margin-top:40px;line-height:1.6}
+.nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0d1428;border-top:1px solid #1a2244;z-index:4}
+.nav button{flex:1;background:none;border:0;color:#9fb3ff;padding:8px 0 10px;font-size:17px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.nav button span{font-size:10px}
+.nav button.on{color:#3b6cff}
+.fab{position:fixed;right:18px;bottom:88px;width:56px;height:56px;border-radius:50%;background:#3b6cff;color:#fff;border:0;font-size:28px;z-index:4;box-shadow:0 4px 14px #0008;cursor:pointer}
+.fabm{position:fixed;right:18px;bottom:152px;display:flex;flex-direction:column;gap:8px;z-index:4}
+.fabm button{background:#111936;color:#e8ecf8;border:1px solid #222c55;border-radius:10px;padding:10px 14px;font-size:14px;text-align:left;cursor:pointer}
+.prefs{padding:4px}
+.prow{display:flex;justify-content:space-between;align-items:center;padding:12px 2px;border-bottom:1px solid #1a2244}
+.prow button{color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
+.prow input{flex:1;margin-right:8px;padding:10px;border-radius:8px;border:1px solid #222c55;background:#111936;color:#e8ecf8;font-size:14px}
+.ptitle{font-weight:600;margin:14px 2px 2px}.phint{font-size:12px;color:#9fb3ff;margin:4px 2px;line-height:1.5}
+.pfolders label{display:block;padding:7px 2px}
+.pbtn{width:100%;margin-top:12px;background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px;font-size:15px;cursor:pointer}
+.pbtn.sec{background:#111936;border:1px solid #222c55}
+.pbtn.danger{background:#b3261e}
+.pmsg{font-size:13px;color:#9fb3ff;min-height:18px;margin-top:8px;text-align:center}
+.pver{color:#9fb3ff;font-size:12px;text-align:center;margin-top:16px}
+#login{max-width:320px;margin:60px auto;display:flex;flex-direction:column;gap:10px;padding:16px}
+#login input{padding:12px;border-radius:10px;border:1px solid #222c55;background:#111936;color:#e8ecf8;font-size:16px}
+#login button{background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px;font-size:15px;cursor:pointer}
+#login button.t{background:#111936;border:1px solid #222c55}
+#err{font-size:13px;color:#ffb3b3}
+#view{position:fixed;inset:0;background:#000e;display:none;align-items:center;justify-content:center;z-index:9}
+#view img,#view video{max-width:100%;max-height:100%}
+</style></head><body>
+<div id="login"><h2>Ucloud</h2><input id="u" placeholder="Nom" autocapitalize="none"><input id="p" type="password" placeholder="Mot de passe (8+)">
+<button onclick="auth('login')">Connexion</button><button class="t" onclick="auth('register')">Créer le compte</button><div id="err"></div></div>
+<div id="app" style="display:none"></div>
+<div id="view"></div>
+<script type="module">
+import { mountApp } from './app.js';
+const $ = i => document.getElementById(i);
+const esc = s => String(s).replace(/</g, '&lt;');
+let S = '', T = localStorage.t || '';
+const onPages = location.hostname.endsWith('pages.dev');
+async function ok(url) { try { const c = new AbortController(); setTimeout(() => c.abort(), 8000); const r = await fetch(url + '/api/items', { signal: c.signal }); return r.status === 401 || r.status === 200; } catch { return false; } }
+async function resolveServer() {
+  if (!onPages) return '';
+  const cands = [];
+  const ov = (localStorage.srv || '').replace(/\/+$/, ''); if (ov) cands.push(ov);
+  try { const j = await (await fetch('/server.json?t=' + Date.now(), { cache: 'no-store' })).json(); if (j.url) cands.push(String(j.url).replace(/\/+$/, '')); } catch (e) {}
+  for (const c of [...new Set(cands)]) if (await ok(c)) { localStorage.srv = c; return c; }
+  return cands[0] || '';
+}
+async function auth(a) {
+  if (!S) S = await resolveServer();
+  if (!S) { $('err').textContent = 'Serveur introuvable. Allume le serveur puis réessaie.'; return; }
+  try {
+    const r = await fetch(S + '/api/' + a, { method: 'POST', body: JSON.stringify({ name: $('u').value, password: $('p').value }) });
+    const j = await r.json();
+    if (j.token) { T = localStorage.t = j.token; start(); } else $('err').textContent = j.error || 'Erreur';
+  } catch (e) { $('err').textContent = 'Serveur injoignable: ' + e.message; }
+}
+window.auth = auth;
+function settings(el) {
+  el.innerHTML = '<div class="ptitle">Serveur</div><div class="phint">' + esc(S || 'ce serveur') + '</div>'
+    + '<div class="prow"><input id="srov" placeholder="https://... (vide = automatique)" autocapitalize="none"><button id="srs" style="background:#3b6cff">OK</button></div>'
+    + '<div class="ptitle">Installer sur cet iPhone</div><div class="phint">Dans Safari: bouton Partager, puis « Sur l\u2019écran d\u2019accueil ». L\u2019app envoie les photos/vidéos avec le bouton + pendant qu\u2019elle est ouverte.</div>'
+    + '<div class="ptitle">Compte</div><button class="pbtn danger" id="lo">Se déconnecter</button>'
+    + '<div class="pver">Ucloud web · v19</div>';
+  el.querySelector('#srs').onclick = () => { localStorage.srv = el.querySelector('#srov').value.trim().replace(/\/+$/, ''); location.reload(); };
+  el.querySelector('#lo').onclick = () => { localStorage.t = ''; location.reload(); };
+}
+async function start() {
+  $('login').style.display = 'none'; $('app').style.display = 'block';
+  if (!S) S = await resolveServer();
+  mountApp({ base: S, token: T, onLogout() { localStorage.t = ''; location.reload(); }, onSettings: settings });
+}
+if (T) start();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script></body></html>

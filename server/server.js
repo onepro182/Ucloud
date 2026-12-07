@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, user_id INTEGER, sha TE
   mime TEXT, size INTEGER, taken INTEGER, uploaded INTEGER, path TEXT, UNIQUE(user_id, sha));
 CREATE INDEX IF NOT EXISTS idx_items ON items(user_id, taken);
 `);
+try { db.exec("ALTER TABLE items ADD COLUMN album TEXT DEFAULT ''"); } catch {}
 const MIME = { '.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.gif':'image/gif','.webp':'image/webp','.heic':'image/heic',
   '.mp4':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.pdf':'application/pdf' };
 const kindOf = (mime, name) => mime.startsWith('image/') ? 'photo' : mime.startsWith('video/') ? 'video'
@@ -41,7 +42,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('access-control-allow-headers', 'authorization, content-type');
-  res.setHeader('access-control-allow-methods', 'GET, POST, PUT, OPTIONS');
+  res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   try {
     if (url.pathname === '/api/register' && req.method === 'POST') {
@@ -113,7 +114,7 @@ const server = http.createServer(async (req, res) => {
         const kind = url.searchParams.get('kind');
         const before = Number(url.searchParams.get('before')) || 9e15;
         const limit = Math.min(Number(url.searchParams.get('limit')) || 200, 10000);
-        const rows = db.prepare(`SELECT id,name,kind,mime,size,taken,uploaded FROM items WHERE user_id=? AND taken<? ${kind === 'document' ? "AND kind IN ('document','file')" : kind ? 'AND kind=?' : ''} ORDER BY taken DESC LIMIT ${limit}`)
+        const rows = db.prepare(`SELECT id,name,kind,mime,size,taken,uploaded,album FROM items WHERE user_id=? AND taken<? ${kind === 'document' ? "AND kind IN ('document','file')" : kind ? 'AND kind=?' : ''} ORDER BY taken DESC LIMIT ${limit}`)
           .all(...(kind && kind !== 'document' ? [uid, before, kind] : [uid, before]));
         return json(res, 200, { items: rows });
       }
@@ -140,14 +141,32 @@ const server = http.createServer(async (req, res) => {
           return fs.createReadStream(full, { start: s, end: e }).pipe(res); }
         res.writeHead(200, { ...hdr, 'content-length': size }); return fs.createReadStream(full).pipe(res);
       }
-      // NOTE: there is intentionally NO delete endpoint (backup mode: deleting on the phone never deletes here).
+      const am = url.pathname.match(/^\/api\/item\/(\d+)\/album$/);
+      if (am && req.method === 'PUT') { // assign/remove album (explicit user action only)
+        const own = db.prepare('SELECT id FROM items WHERE id=? AND user_id=?').get(Number(am[1]), uid);
+        if (!own) return json(res, 404, { error: 'not found' });
+        const { album } = JSON.parse(await readBody(req));
+        db.prepare('UPDATE items SET album=? WHERE id=?').run(String(album || '').slice(0, 80), own.id);
+        return json(res, 200, { ok: true });
+      }
+      const dm = url.pathname.match(/^\/api\/file\/(\d+)$/);
+      if (dm && req.method === 'DELETE') { // explicit server-side delete (never automatic; phone deletes never propagate)
+        const it = db.prepare('SELECT * FROM items WHERE id=? AND user_id=?').get(Number(dm[1]), uid);
+        if (!it) return json(res, 404, { error: 'not found' });
+        try { fs.unlinkSync(path.join(FILES, it.path)); } catch {}
+        try { fs.unlinkSync(path.join(FILES, 'thumbs', it.id + '.jpg')); } catch {}
+        db.prepare('DELETE FROM items WHERE id=?').run(it.id);
+        try { fs.appendFileSync(path.join(DATA, 'activity.log'), new Date().toISOString().slice(0, 16).replace('T', ' ') + ' delete ' + it.name + '\n'); } catch {}
+        return json(res, 200, { ok: true });
+      }
       return json(res, 404, { error: 'unknown route' });
     }
     // static web UI
     const f = url.pathname === '/' ? 'index.html' : path.basename(url.pathname);
     const p = path.join(__dir, 'public', f);
     if (!fs.existsSync(p)) { res.writeHead(404); return res.end('not found'); }
-    res.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.json') ? 'application/json' : 'text/html; charset=utf-8' });
+    const ctype = f.endsWith('.js') ? 'text/javascript' : f.endsWith('.json') || f.endsWith('.webmanifest') ? 'application/manifest+json' : f.endsWith('.png') ? 'image/png' : f.endsWith('.ico') ? 'image/x-icon' : 'text/html; charset=utf-8';
+    res.writeHead(200, { 'content-type': ctype });
     fs.createReadStream(p).pipe(res);
   } catch (e) { json(res, 500, { error: String(e.message || e) }); }
 });

@@ -1,51 +1,203 @@
-// Shared Ucloud UI (web + Android). mountApp({ base, token, onLogout, extra? })
+// Ucloud app UI (Android + web). mountApp({ base, token, onLogout, onSettings, localMedia?, isSynced? })
 import { openScanner } from './scan.js';
 const fmtSize = n => n > 1e9 ? (n / 1e9).toFixed(2) + ' Go' : n > 1e6 ? (n / 1e6).toFixed(1) + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' Ko';
-const fmtDate = ms => new Date(ms).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function bioRegister() {
+  if (!window.PublicKeyCredential) throw new Error('non supporté sur cet appareil');
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Ucloud' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'ucloud', displayName: 'Ucloud' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000 } });
+  localStorage.uclock = b64u(cred.rawId);
+}
+async function bioUnlock() {
+  try {
+    const a = await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: 'public-key', id: unb64(localStorage.uclock) }],
+      userVerification: 'required', timeout: 60000 } });
+    return !!a;
+  } catch { return false; }
+}
+
 export function mountApp(ctx) {
-  const root = document.getElementById('app'); let K = '', V = 'grid';
+  const root = document.getElementById('app');
+  if (localStorage.uclock && !window.__uclockOk) {
+    root.innerHTML = '<div style="max-width:300px;margin:38vh auto 0;text-align:center"><h2>Ucloud</h2>'
+      + '<button id="lk" style="background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:14px 22px;font-size:16px">Déverrouiller</button>'
+      + '<div id="lkerr" style="color:#ffb3b3;font-size:13px;margin-top:10px"></div></div>';
+    document.getElementById('lk').onclick = async () => {
+      if (await bioUnlock()) { window.__uclockOk = true; mountApp(ctx); }
+      else document.getElementById('lkerr').textContent = 'Empreinte / Face ID refusée. Réessaie.';
+    };
+    return;
+  }
   const base = ctx.base || '', T = ctx.token; const H = () => ({ authorization: 'Bearer ' + T });
-  root.innerHTML = `<header><b>Ucloud</b>
-   <button class="t on" data-k="">Tout</button><button class="t" data-k="photo">Photos</button><button class="t" data-k="video">Vidéos</button><button class="t" data-k="document">Docs</button>
-   <button class="t" id="vw">Liste</button>
-   <label class="btn">Envoyer<input id="up" type="file" multiple hidden></label>
-   <button id="scan">Scanner</button><span id="extra"></span><button class="t" id="out">Sortir</button></header>
-   <div id="msg"></div><div id="prog"></div><div id="grid"></div><div id="scanroot"></div>`;
-  const $ = i => root.querySelector('#' + i); const say = t => { $('msg').textContent = t; };
+  root.innerHTML = `<header class="bar"><b>Ucloud</b><span id="syncst" class="chip"></span></header>
+   <main id="main"></main>
+   <div id="fabm" class="fabm" style="display:none">
+     <button data-a="up">⬆️&nbsp; Envoyer des fichiers</button>
+     <button data-a="scan">📄&nbsp; Scanner un document</button>
+   </div>
+   <button id="fab" class="fab">+</button>
+   <nav class="nav">
+     <button data-v="photos" class="on">🖼️<span>Photos</span></button>
+     <button data-v="albums">🗂️<span>Albums</span></button>
+     <button data-v="files">📁<span>Fichiers</span></button>
+     <button data-v="prefs">⚙️<span>Paramètres</span></button>
+   </nav>
+   <input id="up" type="file" multiple hidden>
+   <div id="scanroot"></div>`;
+  const $ = i => root.querySelector('#' + i);
+  const say = t => { const c = $('syncst'); if (c) c.textContent = t; };
   ctx.say = say; ctx.reload = load;
+  let items = [], local = null, V = 'photos';
+  const cs = u => (window.Capacitor && window.Capacitor.convertFileSrc) ? window.Capacitor.convertFileSrc(u) : u;
 
   async function load() {
-    let r; try { r = await fetch(base + '/api/items' + (K ? '?kind=' + K : ''), { headers: H() }); } catch (e) { say('Serveur injoignable: ' + e.message); return; }
+    try { if (ctx.localMedia) local = (await ctx.localMedia()).filter(m => /^(image|video)\//.test(String(m.mime || ''))); } catch (e) {}
+    let r; try { r = await fetch(base + '/api/items', { headers: H() }); } catch (e) { if (V !== 'prefs') render(); return; }
     if (r.status === 401) { ctx.onLogout(); return; }
-    const { items } = await r.json(); const g = $('grid'); g.innerHTML = '';
-    say(items.length + ' élément(s)' + (items.length >= 200 ? ' (200 derniers)' : ''));
-    if (V === 'list') {
-      g.className = 'list';
-      g.innerHTML = '<table><tr><th>Nom</th><th>Type</th><th>Taille</th><th>Date</th></tr>' + items.map(it =>
-        `<tr data-id="${it.id}"><td>${esc(it.name)}</td><td>${it.kind}</td><td>${fmtSize(it.size)}</td><td>${fmtDate(it.taken)}</td></tr>`).join('') + '</table>';
-      g.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => open(items.find(i => i.id == tr.dataset.id)));
-      return;
-    }
-    g.className = 'grid';
-    for (const it of items) {
-      const d = document.createElement('div'); d.className = 'c'; const src = base + '/api/file/' + it.id + '?token=' + T;
-      if (it.kind === 'photo') d.innerHTML = '<img loading="lazy" src="' + src + '">';
-      else if (it.kind === 'video') d.innerHTML = '<video preload="metadata" src="' + src + '#t=0.1"></video><span class="b">▶</span>';
-      else d.innerHTML = '<div class="doc">' + esc(it.name) + '<br><small>' + fmtSize(it.size) + '</small></div>';
-      d.onclick = () => open(it); g.appendChild(d);
-    }
+    const j = await r.json(); items = j.items || [];
+    try { localStorage.setItem('itemsCache', JSON.stringify(items.slice(0, 200))); } catch (e) {}
+    if (V !== 'prefs') render();
   }
-  function open(it) {
-    const src = base + '/api/file/' + it.id + '?token=' + T; let v = document.getElementById('view');
-    v.style.display = 'flex'; const body = it.kind === 'photo' ? '<img src="' + src + '">' : it.kind === 'video' ? '<video controls autoplay src="' + src + '"></video>'
-      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + fmtDate(it.taken) + '</p></div>'
-      + '<a style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#3b6cff;color:#fff;border-radius:10px;padding:12px 18px;font-size:15px;text-decoration:none" href="' + src + '" download="' + esc(it.name) + '">⬇ Télécharger</a>';
-    v.innerHTML = body + '<div style="position:absolute;top:10px;right:14px;font-size:28px">✕</div>';
+  const srcOf = it => base + '/api/file/' + it.id + '?token=' + T;
+  const thumbOf = it => base + '/api/thumb/' + it.id + '?token=' + T;
+  const dayKey = ms => new Date(ms || 0).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  function localCell(m) {
+    const sync = (ctx.isSynced && ctx.isSynced(m)) ? '<span class="ok">☁</span>' : '';
+    const vb = String(m.mime || '').startsWith('video') ? '<span class="b">▶</span>' : '';
+    return '<div class="c" data-l="' + esc(m.uri) + '"><img loading="lazy" src="' + cs(m.uri) + '">' + vb + sync + '</div>';
+  }
+  function serverCell(it) {
+    if (it.kind === 'photo') return '<div class="c" data-s="' + it.id + '"><img loading="lazy" src="' + thumbOf(it) + '" data-f="' + srcOf(it) + '" onerror="this.onerror=null;this.src=this.dataset.f"></div>';
+    return '<div class="c" data-s="' + it.id + '"><video preload="metadata" src="' + srcOf(it) + '#t=0.1"></video><span class="b">▶</span></div>';
+  }
+  function openViewer(html) {
+    const v = document.getElementById('view'); v.style.display = 'flex';
+    v.innerHTML = html + '<div style="position:absolute;top:10px;right:14px;font-size:28px">✕</div>';
     v.onclick = e => { if (e.target.tagName !== 'VIDEO' && e.target.tagName !== 'A') { v.style.display = 'none'; v.innerHTML = ''; } };
   }
-  // Upload with progress and per-file result (XHR gives upload progress).
+  function openLocal(m) { openViewer(String(m.mime || '').startsWith('video') ? '<video controls autoplay src="' + cs(m.uri) + '"></video>' : '<img src="' + cs(m.uri) + '">'); }
+  async function downloadOne(it) {
+    if (ctx.downloadNative) { say('Téléchargement: ' + it.name + '...'); await ctx.downloadNative(it); say('Enregistré sur le téléphone: ' + it.name); }
+    else { const a = document.createElement('a'); a.href = srcOf(it); a.download = it.name; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); }
+  }
+  function openServer(it) {
+    const body = it.kind === 'photo' ? '<img src="' + srcOf(it) + '">' : it.kind === 'video' ? '<video controls autoplay src="' + srcOf(it) + '"></video>'
+      : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleString('fr-FR') + '</p></div>';
+    openViewer(body + '<button id="dlb" style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:15px">⬇ Enregistrer sur le téléphone</button>');
+    const b = document.getElementById('dlb'); if (b) b.onclick = async e => { e.stopPropagation(); try { await downloadOne(it); } catch (err) { say('Erreur téléchargement: ' + (err.message || err)); } };
+  }
+  let selMode = false; const sel = new Set();
+  function paintBar() {
+    let bar = $('selbar');
+    if (!selMode) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'selbar'; bar.style.cssText = 'position:sticky;top:0;z-index:5;background:#111936;padding:8px;display:flex;gap:10px;align-items:center;border-radius:10px;margin-bottom:6px'; $('main').prepend(bar); }
+    bar.innerHTML = '<button id="seldl" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px">⬇ Télécharger (' + sel.size + ')</button>'
+      + '<button id="selmv" style="background:#111936;color:#fff;border:1px solid #222c55;border-radius:8px;padding:8px 12px">🗂 Album</button>'
+      + '<button id="seldel" style="background:#b3261e;color:#fff;border:0;border-radius:8px;padding:8px 12px">🗑</button>'
+      + '<button id="selx" style="background:#444;color:#fff;border:0;border-radius:8px;padding:8px 12px">Annuler</button>';
+    bar.querySelector('#selmv').onclick = async () => {
+      const name = prompt("Nom de l'album (vide = retirer de l'album) :"); if (name === null) return;
+      const list = items.filter(i => sel.has(String(i.id))); let okc = 0;
+      for (const it of list) { try { const r = await fetch(base + '/api/item/' + it.id + '/album', { method: 'PUT', headers: { ...H(), 'content-type': 'application/json' }, body: JSON.stringify({ album: name }) }); if (r.ok) okc++; } catch (e) {} }
+      say(okc + '/' + list.length + ' déplacé(s)'); selMode = false; sel.clear(); load();
+    };
+    bar.querySelector('#seldel').onclick = async () => {
+      const list = items.filter(i => sel.has(String(i.id)));
+      if (!confirm('Supprimer ' + list.length + ' élément(s) du serveur ? Cette action est définitive.')) return;
+      let okc = 0;
+      for (const it of list) { try { const r = await fetch(base + '/api/file/' + it.id, { method: 'DELETE', headers: H() }); if (r.ok) okc++; } catch (e) {} }
+      say(okc + '/' + list.length + ' supprimé(s)'); selMode = false; sel.clear(); load();
+    };
+    bar.querySelector('#seldl').onclick = async () => { const list = items.filter(i => sel.has(String(i.id))); let okc = 0; for (const it of list) { try { await downloadOne(it); okc++; } catch (e) {} } say(okc + '/' + list.length + ' enregistré(s)'); selMode = false; sel.clear(); render(); };
+    bar.querySelector('#selx').onclick = () => { selMode = false; sel.clear(); render(); };
+  }
+  function bindCell(d, it) {
+    d.oncontextmenu = e => { e.preventDefault(); selMode = true; sel.add(String(it.id)); d.style.outline = '2px solid #3b6cff'; paintBar(); };
+    d.onclick = () => { if (selMode) { const id = String(it.id); if (sel.has(id)) { sel.delete(id); d.style.outline = ''; } else { sel.add(id); d.style.outline = '2px solid #3b6cff'; } paintBar(); } else openServer(it); };
+  }
+  function gridLocal(list) {
+    let html = '', last = '';
+    for (const m of list) { const k = dayKey(m.taken); if (k !== last) { html += '<h3>' + esc(k) + '</h3>'; last = k; } html += localCell(m); }
+    return '<div class="gal">' + html + '</div>';
+  }
+  function render() {
+    const m = $('main');
+    if (V === 'photos') {
+      if (local) {
+        const serverOnly = items.filter(i => (i.kind === 'photo' || i.kind === 'video') && !local.some(x => x.name === i.name));
+        m.innerHTML = (local.length ? gridLocal(local) : '') + (serverOnly.length ? '<h3>☁ Sur le serveur seulement</h3><div class="gal">' + serverOnly.map(serverCell).join('') + '</div>' : (local.length ? '' : '<p class="empty">Aucune photo sur ce téléphone</p>'));
+        m.querySelectorAll('.c[data-l]').forEach(d => d.onclick = () => { if (selMode) return; openLocal(local.find(x => x.uri === d.dataset.l)); });
+        m.querySelectorAll('.c[data-s]').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
+      } else {
+        const ms = items.filter(i => i.kind === 'photo' || i.kind === 'video');
+        let html = '', last = '';
+        for (const it of ms) { const k = dayKey(it.taken); if (k !== last) { html += '<h3>' + esc(k) + '</h3>'; last = k; } html += serverCell(it); }
+        m.innerHTML = html ? '<div class="gal">' + html + '</div>' : '<p class="empty">Aucune photo pour le moment.<br>Active la synchro dans Paramètres.</p>';
+        m.querySelectorAll('.c').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
+      }
+    } else if (V === 'albums') {
+      if (local) {
+        const byB = {}; for (const x of local) { const b = x.bucket || 'Autres'; (byB[b] = byB[b] || []).push(x); }
+        const ks = Object.keys(byB).sort();
+        m.innerHTML = ks.length ? '<div class="alb">' + ks.map(k => {
+          const arr = byB[k]; const cover = arr.find(x => String(x.mime || '').startsWith('image')) || arr[0];
+          return '<div class="acard" data-k="' + esc(k) + '"><img loading="lazy" src="' + cs(cover.uri) + '"><div class="an">' + esc(k) + '<small>' + arr.length + ' élément(s)</small></div></div>';
+        }).join('') + '</div>' : '<p class="empty">Aucun album</p>';
+        m.querySelectorAll('.acard').forEach(c => c.onclick = () => {
+          const arr = byB[c.dataset.k];
+          m.innerHTML = gridLocal(arr);
+          m.querySelectorAll('.c').forEach(d => d.onclick = () => openLocal(arr.find(x => x.uri === d.dataset.l)));
+        });
+      } else {
+        const byM = {}; for (const it of items.filter(i => i.kind === 'photo' || i.kind === 'video')) { const k = it.album ? '📁 ' + it.album : new Date(it.taken || 0).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); (byM[k] = byM[k] || []).push(it); }
+        const ks = Object.keys(byM);
+        m.innerHTML = ks.length ? '<div class="alb">' + ks.map(k => {
+          const arr = byM[k]; const cover = arr.find(i => i.kind === 'photo') || arr[0];
+          return '<div class="acard" data-k="' + esc(k) + '">' + (cover.kind === 'photo' ? '<img loading="lazy" src="' + thumbOf(cover) + '">' : '<div class="docc">▶</div>')
+            + '<div class="an">' + esc(k) + '<small>' + arr.length + ' élément(s)</small></div></div>';
+        }).join('') + '</div>' : '<p class="empty">Aucun album</p>';
+        m.querySelectorAll('.acard').forEach(c => c.onclick = () => {
+          const arr = byM[c.dataset.k]; let html = '<h3 style="grid-column:1/-1;font-size:14px;color:#9fb3ff;margin:4px 2px 8px">' + esc(c.dataset.k) + '</h3>';
+          for (const it of arr) html += serverCell(it);
+          m.innerHTML = '<div class="gal">' + html + '</div>';
+          m.querySelectorAll('.c').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
+        });
+      }
+    } else if (V === 'files') {
+      const fs = items.filter(i => i.kind !== 'photo' && i.kind !== 'video');
+      m.innerHTML = fs.length ? '<div class="flist">' + fs.map(it => '<div class="frow" data-s="' + it.id + '"><span class="fi">📄</span><div><div>' + esc(it.name) + '</div><small>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleDateString('fr-FR') + '</small></div></div>').join('') + '</div>' : '<p class="empty">Aucun fichier</p>';
+      m.querySelectorAll('.frow').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
+    } else if (V === 'prefs') {
+      m.innerHTML = '<div id="prefsc" class="prefs"></div>';
+      const head = document.createElement('div');
+      head.innerHTML = '<div class="ptitle">Verrouillage</div>'
+        + '<button class="pbtn sec" id="pfl">' + (localStorage.uclock ? 'Désactiver le verrou biométrique' : 'Activer le verrou biométrique (Face ID / empreinte)') + '</button>'
+        + '<div class="phint">Demande Face ID ou l\'empreinte à l\'ouverture de l\'app.</div>';
+      $('prefsc') ? $('prefsc').appendChild(head) : null;
+      if (ctx.onSettings) ctx.onSettings($('prefsc'));
+      head.querySelector('#pfl').onclick = async () => {
+        try {
+          if (localStorage.uclock) { if (confirm('Désactiver le verrou biométrique ?')) { localStorage.removeItem('uclock'); window.__uclockOk = false; } }
+          else { await bioRegister(); window.__uclockOk = true; alert('Verrou activé. Il sera demandé à la prochaine ouverture.'); }
+          render();
+        } catch (e) { alert('Verrou impossible sur cet appareil: ' + (e.message || e)); }
+      };
+    }
+  }
+  root.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
+    V = b.dataset.v; root.querySelectorAll('.nav button').forEach(x => x.classList.toggle('on', x === b));
+    $('fab').style.display = V === 'prefs' ? 'none' : 'block';
+    render();
+  });
+  // Upload with progress (XHR gives upload progress).
   function putBlob(blob, name, taken, kind, onp) {
     return new Promise((ok, ko) => {
       const x = new XMLHttpRequest(); x.open('PUT', base + '/api/upload?name=' + encodeURIComponent(name) + '&taken=' + (taken || Date.now()) + (kind ? '&kind=' + kind : ''));
@@ -57,22 +209,18 @@ export function mountApp(ctx) {
   }
   ctx.putBlob = putBlob;
   async function sendFiles(files, kind) {
-    const list = [...files]; const log = []; let okc = 0;
+    const list = [...files]; let okc = 0;
     for (let i = 0; i < list.length; i++) {
       const f = list[i];
-      try { const r = await putBlob(f, f.name, f.lastModified, kind, p => { $('prog').textContent = `(${i + 1}/${list.length}) ${f.name}: ${Math.round(p * 100)}%`; });
-        okc++; log.push('✓ ' + f.name + (r.duplicate ? ' (déjà présent)' : ' (' + fmtSize(f.size) + ')')); }
-      catch (e) { log.push('✗ ' + f.name + ': ' + e.message); }
+      try { await putBlob(f, f.name, f.lastModified, kind, p => say('(' + (i + 1) + '/' + list.length + ') ' + f.name + ': ' + Math.round(p * 100) + '%')); okc++; }
+      catch (e) { say('✗ ' + f.name + ': ' + e.message); }
     }
-    $('prog').innerHTML = log.map(esc).join('<br>'); say(okc + '/' + list.length + ' envoyé(s)'); load();
+    say(okc + '/' + list.length + ' envoyé(s)'); load();
   }
+  $('fab').onclick = () => { const m = $('fabm'); m.style.display = m.style.display === 'none' ? 'flex' : 'none'; };
+  $('fabm').querySelector('[data-a="up"]').onclick = () => { $('fabm').style.display = 'none'; $('up').click(); };
+  $('fabm').querySelector('[data-a="scan"]').onclick = () => { $('fabm').style.display = 'none'; openScanner($('scanroot'), { onSave: async (blob, name) => { await putBlob(blob, name, Date.now(), 'document'); say('Scan PDF enregistré: ' + name); load(); } }); };
   $('up').onchange = e => { sendFiles(e.target.files); e.target.value = ''; };
-  $('scan').onclick = () => openScanner($('scanroot'), { onSave: async (blob, name) => { await putBlob(new File([blob], name, { type: 'application/pdf' }), '' , 0, 'document').catch(e => { throw e; }); say('Scan enregistré: ' + name); load(); } });
-  // putBlob needs a filename; wrap for scanner
-  $('scan').onclick = () => openScanner($('scanroot'), { onSave: async (blob, name) => { await putBlob(blob, name, Date.now(), 'document'); say('Scan PDF enregistré: ' + name); load(); } });
-  $('vw').onclick = () => { V = V === 'grid' ? 'list' : 'grid'; $('vw').classList.toggle('on', V === 'list'); load(); };
-  $('out').onclick = () => ctx.onLogout();
-  root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { K = b.dataset.k; root.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); load(); });
-  if (ctx.extra) ctx.extra($('extra'), ctx);
+  try { const c = JSON.parse(localStorage.getItem('itemsCache') || '[]'); if (c.length) items = c; } catch (e) {}
   load();
 }
