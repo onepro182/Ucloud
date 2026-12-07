@@ -180,3 +180,8 @@ Remote phone access uses the free cloudflared quick tunnel; tunnel.sh publishes 
 - Music delete: app has a red trash per track row (paintTracks in src/app.js) -> DELETE /api/music-file/<path> (new server route, path-guarded, logs to activity.log). Requires BOTH app v32 and server rerun.
 - Verified locally end-to-end with Jamal's exact filenames (apostrophes, parens, spaces, underscores): GET 200 + Range 206 + DELETE 200.
 - Repo rule: pages-ucloud-dl/u/install-ubuntu.sh and server/install-ubuntu.sh are the same file - keep them in sync; Ucloud-PC.zip is `zip -r` of server/ with server/ prefix.
+
+## v33 (7 dec 2026, live)
+- Jamal on v32 reported no delete button. Visual test (cloud browser + stubbed /app/test-ui.html) PROVED v32 renders: trash per music track row (.mdel) and trash in the photo viewer (.delb on server photos). Likely real-world gaps: local-photo server match (name+taken mismatch when uploads used a different taken) and no delete in the music PLAYER itself. v33: openLocal falls back to a unique name-only match; cassette player bar has a trash button (#pdel) for server tracks.
+- Deploy gotcha hit: pages deploys must re-copy pages-ucloud-dl/* into /tmp/deploy AFTER every bundle rebuild - a stale bundle went live once and made a "fixed" feature look broken.
+- APK: CI build 97787f2a, version.json=33.
