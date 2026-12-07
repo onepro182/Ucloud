@@ -225,15 +225,18 @@ export function mountApp(ctx) {
     let bar = $('pbar');
     if (pidx < 0 || !playlist[pidx]) { if (bar) bar.style.display = 'none'; return; }
     const t = playlist[pidx];
-    if (!bar) { bar = document.createElement('div'); bar.id = 'pbar'; bar.style.cssText = 'display:none;position:fixed;left:0;right:0;bottom:64px;background:#111936;border-top:1px solid #222c55;padding:8px 12px;z-index:4;align-items:center;gap:8px'; root.appendChild(bar); }
-    bar.style.display = 'flex';
-    bar.innerHTML = '<button id="pprev" style="background:#222c55;color:#fff;border:0;border-radius:8px;padding:8px 10px">⏮</button>'
-      + '<button id="pplay" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px">' + (audio && !audio.paused ? '⏸' : '▶') + '</button>'
-      + '<button id="pnext" style="background:#222c55;color:#fff;border:0;border-radius:8px;padding:8px 10px">⏭</button>'
-      + '<div style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px">' + esc(t.n) + '</div>';
+    if (!bar) { bar = document.createElement('div'); bar.id = 'pbar'; bar.style.cssText = 'display:none;position:fixed;left:8px;right:8px;bottom:74px;z-index:4'; root.appendChild(bar); }
+    bar.style.display = 'block';
+    const playing = audio && !audio.paused;
+    bar.innerHTML = '<div class="cassette' + (playing ? ' playing' : '') + '">'
+      + '<div class="clabel">' + esc(t.n) + '</div>'
+      + '<div class="cwin"><div class="reel"></div><div class="ctape"></div><div class="reel"></div></div>'
+      + '<div class="ctns"><button id="pprev">⏮</button><button id="pplay">' + (playing ? '⏸' : '▶') + '</button><button id="pnext">⏭</button><button id="pstop">⏹</button></div>'
+      + '</div>';
     bar.querySelector('#pplay').onclick = () => { if (audio) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); paintPlayer(); } };
     bar.querySelector('#pprev').onclick = () => playTrack(pidx - 1);
     bar.querySelector('#pnext').onclick = () => playTrack(pidx + 1);
+    bar.querySelector('#pstop').onclick = () => { if (audio) audio.pause(); pidx = -1; paintPlayer(); };
   }
   function playTrack(i) {
     if (!playlist.length) return;
