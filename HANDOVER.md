@@ -156,3 +156,6 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 ## v29 (2026-12-07) - Server M3U playlists
 - Vidéo tab lists .m3u/.m3u8 files from the server video folder; tap to browse channels and play (proxied when needed).
 - NOTE: Spotify credentials first submitted were invalid (8-char Client ID); replacement vault link sent.
+
+## PingGCDP v1.0.4 (2026-12-07)
+- "cannot be closed" persisted through 1.0.3 -> added portable zip target (no installer). Download page /u/pinggcdp/ now offers installer + PingGCDP-portable.zip alias (worker resolves latest .zip asset).
