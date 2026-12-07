@@ -185,3 +185,7 @@ Remote phone access uses the free cloudflared quick tunnel; tunnel.sh publishes 
 - Jamal on v32 reported no delete button. Visual test (cloud browser + stubbed /app/test-ui.html) PROVED v32 renders: trash per music track row (.mdel) and trash in the photo viewer (.delb on server photos). Likely real-world gaps: local-photo server match (name+taken mismatch when uploads used a different taken) and no delete in the music PLAYER itself. v33: openLocal falls back to a unique name-only match; cassette player bar has a trash button (#pdel) for server tracks.
 - Deploy gotcha hit: pages deploys must re-copy pages-ucloud-dl/* into /tmp/deploy AFTER every bundle rebuild - a stale bundle went live once and made a "fixed" feature look broken.
 - APK: CI build 97787f2a, version.json=33.
+
+## v34 (7 dec 2026, live)
+- Jamal on "v33" still saw no delete button on his Xiaomi. Suspect: he reads the version from the update PROMPT ("Nouvelle version 33") while the old build keeps running. v34: the app header itself shows the version ("Ucloud v34" top-left, ctx.version passed from main.js INSTALLED) so what he runs is unambiguous; delete buttons are now text: "Supprimer" in the photo viewer, "Suppr." on music rows + the player bar.
+- Verified live in the cloud browser against /app/test-ui.html (stub page, removed after): header v34, mdel x2, pdel, delb all render with text. APK assets/public/app.js grep-verified too.
