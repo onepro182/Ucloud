@@ -68,3 +68,12 @@
 - Download served from Pages: /u/PingSend.exe. IMPORTANT: /tmp/deploy rebuilds from pages-ucloud-dl/ drop it; always copy ~/PingSend.exe into /tmp/deploy/u/ before each Pages deploy.
 - Free KV limits: 1 GB total, 1000 writes/day, 20 MB max per file (app skips bigger). Sync: sha256-compare every 60s, mirror delete.
 - PingSend v2: in-app self-update. Checks https://ucloud-dl.pages.dev/u/pingsend-version.json at startup + every 10 min; if newer, downloads /u/PingSend.exe, swaps via rename (running exe can be renamed on Windows), restarts itself. Bump the manifest version + redeploy the exe to ship.
+
+## PingSend v3 (7 déc 2026) — sécurité
+- **Modèle à deux clés** : la clé intégrée dans l'exe public ne peut qu'envoyer des fichiers (PUT). Lire, lister et supprimer exigent une clé admin détenue uniquement par l'agent. L'ancienne clé partagée est révoquée.
+- Limites : 20 Mo par fichier, ~300 envois/heure.
+- Le client n'appelle plus le serveur pour lister/supprimer : il garde un état local (`pingsend-state.json`, sha par fichier) et envoie `_manifest.json` (liste des fichiers locaux) après chaque changement pour permettre le ménage côté admin.
+- Conséquence : supprimer un fichier du dossier PC ne le supprime plus du stockage. Le ménage se fait côté admin à partir du manifeste.
+- Vérifié en direct : ancienne clé rejetée partout (403), clé d'envoi = PUT seulement, clé admin = accès complet, 21 Mo refusé (413), cycle complet envoi/état/manifeste/skip OK. Aucun vrai fichier n'est jamais passé par le stockage avant ce correctif (seulement des fichiers de test, supprimés).
+- Mise à jour intégrée conservée : les exe v2 se mettent à jour tout seuls vers v3 au démarrage.
+- Liens inchangés : `ucloud-dl.pages.dev/u/PingSend.exe` et `PingSend.zip`, `pingsend-version.json` = 3.
