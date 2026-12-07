@@ -77,3 +77,9 @@
 - Vérifié en direct : ancienne clé rejetée partout (403), clé d'envoi = PUT seulement, clé admin = accès complet, 21 Mo refusé (413), cycle complet envoi/état/manifeste/skip OK. Aucun vrai fichier n'est jamais passé par le stockage avant ce correctif (seulement des fichiers de test, supprimés).
 - Mise à jour intégrée conservée : les exe v2 se mettent à jour tout seuls vers v3 au démarrage.
 - Liens inchangés : `ucloud-dl.pages.dev/u/PingSend.exe` et `PingSend.zip`, `pingsend-version.json` = 3.
+
+## PingSend v4-v6 (7 déc 2026) — fiabilité + gros dossiers
+- v4 : bug 500/error 1101 chez Jamal = le compteur KV de rate-limit écrivait sur la même clé à chaque envoi (>1 écriture/sec/clé = exception). Rate-limit désormais en mémoire (par isolate, ~300/h), plus d'écriture compteur. Correctif client : les envois échoués n'étaient plus réessayés (état local les marquait faits) ; l'état v4+ est versionné, l'ancien état est re-téléversé une fois.
+- v5 : fichiers >20 Mo découpés en morceaux de 15 Mo (`__parts__/<sha>/<i>` + `__big__/<sha>/info`), reprise par morceau, recomposition côté admin via `pingsend-build/pull.py` (vérifié : sha identique). Plafond 300 Mo/fichier.
+- v6 : dossiers ignorés par défaut (node_modules, .git, dist, build, release, cache, .vs, bin, obj, runtime, locales...) + binaires ignorés (.dll/.exe/.pak/.zip/.bin/.dat...), chaque catégorie affichée une ligne. Les builds Electron packagés remontent donc seulement leurs sources.
+- Limites gratuites : 1 Go stockage KV, 1000 écritures/jour — un très gros premier sync peut s'étaler sur plus d'un cycle.
