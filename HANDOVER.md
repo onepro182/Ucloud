@@ -122,3 +122,12 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 - CSS in pages-ucloud-dl/app/index.html, server/public/index.html, android-app/www/index.html; paintPlayer in app.js (shared, copied to 3 places).
 - Static preview: https://ucloud-dl.pages.dev/cassette-demo
 - version.json = 22; APK built by CI (release `latest`).
+
+## v23 (2026-12-07) - Update loop fix
+- Bug: in-app update re-offered forever. Cause: CI never bumped Android versionCode (always 1) and the update dialog showed a hardcoded version.
+- Fix: CI sets versionCode=1000+version and versionName=version (pages-ucloud-dl/version.json); update dialog shows the real installed version.
+- version.json = 23. APK verified live (versionName 23).
+
+## PingGCDP v1.0.3 (2026-12-07)
+- Bug: installer shows "PingGCDP ne peut pas être fermé... Réessayer" forever. customInit kill used WMI path filter (misses processes whose path can't be queried, e.g. app run as admin).
+- Fix: customInit uses taskkill /F /T by image name (PingGCDP.exe, mysqld.exe, php.exe) + wait. Workaround for Jamal: taskkill the 3 processes in PowerShell, or restart PC and install before opening PingGCDP.
