@@ -21,7 +21,7 @@ CREATE INDEX IF NOT EXISTS idx_items ON items(user_id, taken);
 `);
 try { db.exec("ALTER TABLE items ADD COLUMN album TEXT DEFAULT ''"); } catch {}
 const MIME = { '.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.gif':'image/gif','.webp':'image/webp','.heic':'image/heic',
-  '.mp4':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.pdf':'application/pdf',
+  '.mp4':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.m4v':'video/mp4','.ts':'video/mp2t','.m2ts':'video/mp2t','.mpg':'video/mpeg','.mpeg':'video/mpeg','.avi':'video/x-msvideo','.m3u8':'application/vnd.apple.mpegurl','.pdf':'application/pdf',
   '.mp3':'audio/mpeg','.m4a':'audio/mp4','.aac':'audio/aac','.ogg':'audio/ogg','.oga':'audio/ogg','.flac':'audio/flac','.wav':'audio/wav','.opus':'audio/ogg','.wma':'audio/x-ms-wma' };
 const AUDIO = new Set(['.mp3','.m4a','.aac','.ogg','.oga','.flac','.wav','.opus','.wma']);
 let musicCache = { ts: 0, tracks: [] };
@@ -34,6 +34,18 @@ function scanMusic() {
       else if (AUDIO.has(path.extname(e.name).toLowerCase())) { const rel = path.relative(root, full).split(path.sep).join('/');
         try { out.push({ n: e.name, p: rel, dir: path.dirname(rel) === '.' ? '' : path.dirname(rel), size: fs.statSync(full).size }); } catch {} } } };
   walk(root); musicCache = { ts: Date.now(), tracks: out }; return out;
+}
+const VIDEO = new Set(['.mp4','.mkv','.avi','.mov','.webm','.m4v','.ts','.m2ts','.mpg','.mpeg','.m3u','.m3u8']);
+let videoCache = { ts: 0, tracks: [] };
+function scanVideos() {
+  if (Date.now() - videoCache.ts < 30000) return videoCache.tracks;
+  const root = path.join(FILES, 'video'); const out = [];
+  const walk = d => { let es; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) { const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (VIDEO.has(path.extname(e.name).toLowerCase())) { const rel = path.relative(root, full).split(path.sep).join('/');
+        try { out.push({ n: e.name, p: rel, dir: path.dirname(rel) === '.' ? '' : path.dirname(rel), size: fs.statSync(full).size }); } catch {} } } };
+  walk(root); videoCache = { ts: Date.now(), tracks: out }; return out;
 }
 const kindOf = (mime, name) => mime.startsWith('image/') ? 'photo' : mime.startsWith('video/') ? 'video'
   : (/scan|doc/i.test(name) || mime === 'application/pdf') ? 'document' : 'file';
@@ -190,6 +202,45 @@ const server = http.createServer(async (req, res) => {
           res.writeHead(206, { ...hdr, 'content-range': `bytes ${s0}-${e0}/${size}`, 'content-length': e0 - s0 + 1 });
           return fs.createReadStream(full, { start: s0, end: e0 }).pipe(res); }
         res.writeHead(200, { ...hdr, 'content-length': size }); return fs.createReadStream(full).pipe(res);
+      }
+      if (url.pathname === '/api/videos' && req.method === 'GET') return json(res, 200, { tracks: scanVideos() });
+      const vm = url.pathname.match(/^\/api\/video-file\/(.+)$/);
+      if (vm && req.method === 'GET') { // stream video with Range (for the player)
+        const rel = vm[1]; const full = path.join(FILES, 'video', rel);
+        if (!full.startsWith(path.join(FILES, 'video') + path.sep) || !fs.existsSync(full)) return json(res, 404, { error: 'not found' });
+        const mime = MIME[path.extname(full).toLowerCase()] || 'application/octet-stream';
+        const size = fs.statSync(full).size;
+        const hdr = { 'content-type': mime, 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=86400' };
+        const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+        if (rg) { const s0 = rg[1] ? Number(rg[1]) : 0; const e0 = rg[2] ? Math.min(Number(rg[2]), size - 1) : size - 1;
+          res.writeHead(206, { ...hdr, 'content-range': `bytes ${s0}-${e0}/${size}`, 'content-length': e0 - s0 + 1 });
+          return fs.createReadStream(full, { start: s0, end: e0 }).pipe(res); }
+        res.writeHead(200, { ...hdr, 'content-length': size }); return fs.createReadStream(full).pipe(res);
+      }
+      if (url.pathname === '/api/proxy' && req.method === 'GET') { // IPTV proxy: fixes CORS + rewrites m3u8 segment URLs
+        const u = url.searchParams.get('u') || '';
+        if (!/^https?:\/\//i.test(u)) return json(res, 400, { error: 'bad url' });
+        try {
+          const r = await fetch(u, { headers: { 'user-agent': req.headers['user-agent'] || 'Mozilla/5.0', ...(req.headers.range ? { range: req.headers.range } : {}) }, redirect: 'follow' });
+          const ct = r.headers.get('content-type') || '';
+          const tok = url.searchParams.get('token') || '';
+          const px = p => '/api/proxy?u=' + encodeURIComponent(new URL(p, u).href) + '&token=' + tok;
+          if (/mpegurl/i.test(ct) || /\.m3u8?(\?|$)/i.test(u)) {
+            const txt = await r.text();
+            const rw = txt.split(/\r?\n/).map(l => { const t = l.trim();
+              if (!t) return l;
+              if (t.startsWith('#')) return l.replace(/URI="([^"]+)"/g, (mm2, p) => 'URI="' + px(p) + '"');
+              return px(t); }).join('\n');
+            res.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl', 'access-control-allow-origin': '*' });
+            return res.end(rw);
+          }
+          const hdr = { 'content-type': ct || 'application/octet-stream', 'access-control-allow-origin': '*' };
+          const cr = r.headers.get('content-range'); if (cr) hdr['content-range'] = cr;
+          const cl = r.headers.get('content-length'); if (cl) hdr['content-length'] = cl;
+          res.writeHead(r.status, hdr);
+          const { Readable } = await import('node:stream');
+          return Readable.fromWeb(r.body).pipe(res);
+        } catch (e) { return json(res, 502, { error: 'proxy failed' }); }
       }
       return json(res, 404, { error: 'unknown route' });
     }

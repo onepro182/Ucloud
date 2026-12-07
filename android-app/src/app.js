@@ -49,6 +49,7 @@ export function mountApp(ctx) {
      <button data-v="albums">🗂️<span>Albums</span></button>
      <button data-v="files">📁<span>Fichiers</span></button>
      <button data-v="music">🎵<span>Musique</span></button>
+     <button data-v="video">🎬<span>Vidéo</span></button>
      <button data-v="prefs">⚙️<span>Paramètres</span></button>
    </nav>
    <input id="up" type="file" multiple hidden>
@@ -195,6 +196,77 @@ export function mountApp(ctx) {
         };
         paintFolders();
       }).catch(() => { m.innerHTML = '<p class="empty">Musique indisponible (mets le serveur à jour).</p>'; });
+    } else if (V === 'video') {
+      const iptvKey = 'ucloud_iptv';
+      const getIptv = () => { try { return JSON.parse(localStorage.getItem(iptvKey) || '[]'); } catch { return []; } };
+      const parseM3U = txt => { const chans = []; let nm = '';
+        for (const ln of txt.split(/\r?\n/)) {
+          if (ln.startsWith('#EXTINF')) nm = (ln.split(',').slice(1).join(',') || '').trim();
+          else if (ln.trim() && !ln.startsWith('#')) { chans.push({ n: nm || ln.trim().split('/').pop(), u: ln.trim() }); nm = ''; } }
+        return chans; };
+      const paintHome = () => {
+        m.innerHTML = '<div class="alb">'
+          + '<div class="acard" data-mm="srv"><div class="docc">🎬</div><div class="an">Vidéos du serveur<small>dossier video du serveur</small></div></div>'
+          + '<div class="acard" data-mm="iptv"><div class="docc">📺</div><div class="an">IPTV / M3U<small>coller un lien de playlist</small></div></div>'
+          + '</div>';
+        m.querySelector('[data-mm="srv"]').onclick = paintSrv;
+        m.querySelector('[data-mm="iptv"]').onclick = paintIptv;
+      };
+      const paintSrv = () => {
+        m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck" style="cursor:pointer;color:#3b6cff">← Retour</span> · 🎬 Vidéos du serveur</h3><p class="empty">Chargement...</p>';
+        m.querySelector('#vbck').onclick = paintHome;
+        fetch(base + '/api/videos', { headers: H() }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => {
+          vlist = (j.tracks || []).sort((a, b) => ((a.dir || '') + '/' + a.n).localeCompare((b.dir || '') + '/' + b.n));
+          const paintFolders = () => {
+            if (!vlist.length) { m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck" style="cursor:pointer;color:#3b6cff">← Retour</span> · 🎬 Vidéos du serveur</h3><p class="empty">Aucune vidéo dans le dossier video du serveur.</p>'; m.querySelector('#vbck').onclick = paintHome; return; }
+            const byD = {}; for (const t of vlist) { (byD[t.dir || 'Vidéos'] = byD[t.dir || 'Vidéos'] || []).push(t); }
+            const ds = Object.keys(byD).sort();
+            m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck" style="cursor:pointer;color:#3b6cff">← Retour</span> · 🎬 Vidéos du serveur</h3>'
+              + '<div class="alb">' + ds.map(d => '<div class="acard" data-d="' + esc(d) + '"><div class="docc">🎬</div><div class="an">' + esc(d) + '<small>' + byD[d].length + ' vidéo(s)</small></div></div>').join('') + '</div>';
+            m.querySelector('#vbck').onclick = paintHome;
+            m.querySelectorAll('.acard').forEach(c => c.onclick = () => paintTracksV(c.dataset.d));
+          };
+          const paintTracksV = d => {
+            const byD = {}; for (const t of vlist) { (byD[t.dir || 'Vidéos'] = byD[t.dir || 'Vidéos'] || []).push(t); }
+            const arr = byD[d] || [];
+            m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck2" style="cursor:pointer;color:#3b6cff">← Dossiers</span> · 📁 ' + esc(d) + '</h3><div class="flist">'
+              + arr.map(t => '<div class="frow vrow" data-i="' + vlist.indexOf(t) + '"><span class="fi">🎬</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div></div>').join('') + '</div>';
+            m.querySelector('#vbck2').onclick = paintFolders;
+            m.querySelectorAll('.vrow').forEach(x => x.onclick = () => { const t = vlist[Number(x.dataset.i)]; playVideo(base + '/api/video-file/' + t.p.split('/').map(encodeURIComponent).join('/') + '?token=' + T, t.n, false); });
+          };
+          paintFolders();
+        }).catch(() => { m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck" style="cursor:pointer;color:#3b6cff">← Retour</span> · 🎬 Vidéos du serveur</h3><p class="empty">Vidéos indisponibles (mets le serveur à jour).</p>'; m.querySelector('#vbck').onclick = paintHome; });
+      };
+      const paintChans = (src, chans) => {
+        m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck4" style="cursor:pointer;color:#3b6cff">← Playlists</span> · 📺 ' + esc(src.name || 'Chaînes') + '</h3><div class="flist">'
+          + (chans.length ? chans.map((c, i) => '<div class="frow crow" data-i="' + i + '"><span class="fi">▶</span><div><div>' + esc(c.n) + '</div><small>' + esc(c.u.slice(0, 60)) + '</small></div></div>').join('') : '<p class="empty">Aucune chaîne dans cette playlist.</p>') + '</div>';
+        m.querySelector('#vbck4').onclick = paintIptv;
+        m.querySelectorAll('.crow').forEach(x => x.onclick = () => playVideo(chans[Number(x.dataset.i)].u, chans[Number(x.dataset.i)].n, true));
+      };
+      const paintIptv = () => {
+        const srcs = getIptv();
+        m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck3" style="cursor:pointer;color:#3b6cff">← Retour</span> · 📺 IPTV / M3U</h3>'
+          + '<div style="display:flex;gap:6px;margin:6px 2px 10px"><input id="vurl" placeholder="https://.../playlist.m3u" style="flex:1;background:#0b1020;border:1px solid #2a3565;border-radius:8px;color:#e8ecf8;padding:10px;font-size:14px"><button id="vadd" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:10px 14px">+</button></div>'
+          + (srcs.length ? '<div class="flist">' + srcs.map((s2, i) => '<div class="frow irow" data-i="' + i + '"><span class="fi">📺</span><div><div>' + esc(s2.name || s2.url) + '</div><small>' + esc(s2.url.slice(0, 60)) + '</small></div><span class="fi" data-x="' + i + '" style="cursor:pointer">✕</span></div>').join('') + '</div>' : '<p class="empty">Aucune playlist. Colle un lien M3U ci-dessus.</p>');
+        m.querySelector('#vbck3').onclick = paintHome;
+        m.querySelector('#vadd').onclick = () => {
+          const u = m.querySelector('#vurl').value.trim(); if (!u) return;
+          const a = getIptv(); a.push({ url: u, name: u.split('?')[0].split('/').pop().slice(0, 40) }); localStorage.setItem(iptvKey, JSON.stringify(a)); paintIptv();
+        };
+        m.querySelectorAll('[data-x]').forEach(x => x.onclick = e => { e.stopPropagation(); const a = getIptv(); a.splice(Number(x.dataset.x), 1); localStorage.setItem(iptvKey, JSON.stringify(a)); paintIptv(); });
+        m.querySelectorAll('.irow').forEach(x => x.onclick = async () => {
+          const src = getIptv()[Number(x.dataset.i)];
+          m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck4" style="cursor:pointer;color:#3b6cff">← Playlists</span> · 📺 ' + esc(src.name || 'Chaînes') + '</h3><p class="empty">Chargement des chaînes...</p>';
+          m.querySelector('#vbck4').onclick = paintIptv;
+          try {
+            let chans;
+            try { chans = parseM3U(await (await fetch(src.url)).text()); if (!chans.length) throw 0; }
+            catch { chans = parseM3U(await (await fetch(base + '/api/proxy?u=' + encodeURIComponent(src.url) + '&token=' + T)).text()); }
+            paintChans(src, chans);
+          } catch { m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck4" style="cursor:pointer;color:#3b6cff">← Playlists</span> · 📺 ' + esc(src.name || 'Chaînes') + '</h3><p class="empty">Playlist illisible (lien mort ou serveur injoignable).</p>'; m.querySelector('#vbck4').onclick = paintIptv; }
+        });
+      };
+      paintHome();
     } else if (V === 'prefs') {
       m.innerHTML = '<div id="prefsc" class="prefs"></div>';
       const head = document.createElement('div');
@@ -216,11 +288,11 @@ export function mountApp(ctx) {
   }
   root.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
     V = b.dataset.v; root.querySelectorAll('.nav button').forEach(x => x.classList.toggle('on', x === b));
-    $('fab').style.display = (V === 'prefs' || V === 'music') ? 'none' : 'block';
+    $('fab').style.display = (V === 'prefs' || V === 'music' || V === 'video') ? 'none' : 'block';
     render();
   });
   // Music player (streams from the server's music folder)
-  let playlist = [], pidx = -1, audio = null;
+  let playlist = [], pidx = -1, audio = null, vlist = [];
   function paintPlayer() {
     let bar = $('pbar');
     if (pidx < 0 || !playlist[pidx]) { if (bar) bar.style.display = 'none'; return; }
@@ -248,6 +320,26 @@ export function mountApp(ctx) {
     paintPlayer();
   }
 
+  function loadHls() { return new Promise((ok, ko) => { if (window.Hls) return ok(); const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); }); }
+  function playVideo(u, name, mayProxy) {
+    openViewer('<video id="vv" controls autoplay playsinline style="width:100%;max-height:80vh;background:#000"></video><div style="position:absolute;bottom:18px;left:14px;font-size:13px;color:#c9d4ff;background:rgba(0,0,0,.5);padding:4px 8px;border-radius:8px">' + esc(name || '') + '</div>');
+    const v = document.getElementById('vv');
+    const prox = src => base + '/api/proxy?u=' + encodeURIComponent(src) + '&token=' + T;
+    const start = async (src, first) => {
+      const isHls = /\.m3u8?(\?|$)/i.test(src);
+      if (isHls) {
+        try { await loadHls(); } catch {}
+        if (window.Hls && Hls.isSupported()) {
+          const h = new Hls();
+          h.on(Hls.Events.ERROR, (e, d) => { if (d && d.fatal && first && mayProxy) start(prox(u), false); });
+          h.loadSource(src); h.attachMedia(v); return;
+        }
+      }
+      v.onerror = () => { if (first && mayProxy) start(prox(u), false); };
+      v.src = src;
+    };
+    start(mayProxy && /\.m3u8?(\?|$)/i.test(u) ? prox(u) : u, true);
+  }
   // Upload with progress (XHR gives upload progress).
   function putBlob(blob, name, taken, kind, onp) {
     return new Promise((ok, ko) => {
