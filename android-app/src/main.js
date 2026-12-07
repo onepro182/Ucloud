@@ -71,7 +71,7 @@ async function checkUpdate(manual) {
     const j = await (await fetch(CONF + '/version.json?t=' + Date.now(), { cache: 'no-store' })).json();
     if (j.version > INSTALLED) {
       const v = $('view'); v.style.display = 'flex'; v.onclick = null;
-      v.innerHTML = '<div style="background:#111936;padding:20px;border-radius:12px;width:85%;max-width:340px;text-align:center"><b>Nouvelle version ' + j.version + ' (installée: ' + VERSION + ')</b><p style="color:#c9d4ff;font-size:14px">' + esc(j.notes || '') + '</p><div id="upm" style="font-size:13px;color:#9fb3ff;min-height:18px;margin-bottom:8px"></div><button id="upn" style="background:#1f9d55;color:#fff;border:0;border-radius:8px;padding:10px 16px">Mettre à jour</button> <button id="upl" style="background:#444;color:#fff;border:0;border-radius:8px;padding:10px 16px">Plus tard</button></div>';
+      v.innerHTML = '<div style="background:#111936;padding:20px;border-radius:12px;width:85%;max-width:340px;text-align:center"><b>Nouvelle version ' + j.version + ' (installée: ' + INSTALLED + ')</b><p style="color:#c9d4ff;font-size:14px">' + esc(j.notes || '') + '</p><div id="upm" style="font-size:13px;color:#9fb3ff;min-height:18px;margin-bottom:8px"></div><button id="upn" style="background:#1f9d55;color:#fff;border:0;border-radius:8px;padding:10px 16px">Mettre à jour</button> <button id="upl" style="background:#444;color:#fff;border:0;border-radius:8px;padding:10px 16px">Plus tard</button></div>';
       $('upn').onclick = () => { $('upn').disabled = true; doUpdate($('upm')); };
       $('upl').onclick = () => { v.style.display = 'none'; v.innerHTML = ''; };
       return { update: j.version };
