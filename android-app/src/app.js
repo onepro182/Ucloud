@@ -308,6 +308,7 @@ export function mountApp(ctx) {
   root.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
     V = b.dataset.v; root.querySelectorAll('.nav button').forEach(x => x.classList.toggle('on', x === b));
     $('fab').style.display = (V === 'prefs' || V === 'music' || V === 'video') ? 'none' : 'block';
+    const pb = $('pbar'); if (pb) { if (V === 'music') paintPlayer(); else pb.style.display = 'none'; }
     render();
   });
   // Music player (streams from the server's music folder)
@@ -327,7 +328,7 @@ export function mountApp(ctx) {
     bar.querySelector('#pplay').onclick = () => { clack(); if (audio) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); paintPlayer(); } };
     bar.querySelector('#pprev').onclick = () => { clack(); playTrack(pidx - 1); };
     bar.querySelector('#pnext').onclick = () => { clack(); playTrack(pidx + 1); };
-    bar.querySelector('#pstop').onclick = () => { clack(); if (audio) audio.pause(); pidx = -1; paintPlayer(); };
+    bar.querySelector('#pstop').onclick = () => { clack(); if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); } pidx = -1; playlist = []; paintPlayer(); };
   }
   let AC = null;
   function clack() { // mechanical deck-button clack (Web Audio, no file needed) + haptic
