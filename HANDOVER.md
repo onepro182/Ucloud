@@ -174,3 +174,9 @@ Remote phone access uses the free cloudflared quick tunnel; tunnel.sh publishes 
 
 ## v31 (7 dec 2026, live)
 - Jamal on v30 saw no delete: the v30 button was only in the SERVER viewer ("Sur le serveur seulement" / server albums); tapping a photo in the Photos gallery opens the LOCAL viewer which had no delete. v31: openLocal shows the red trash button when the photo is synced (matched to server item by name|taken); deletes the server copy. deleteItem() shared by both viewers. Multi-select delete (long-press) unchanged. version.json=31.
+
+## v32 (7 dec 2026, live) - music delete + sound root cause found
+- Sound bug root cause (Jamal's "Erreur lecture" on filenames with spaces/accents): his server was still running a pre-v25 server.js (no decodeURIComponent in /api/music-file). The installer zip had lost its server/ folder, so `install-ubuntu.sh` was dying at "ERREUR: dossier server introuvable" and his rerun never updated the server. Diagnosis path: /api/videos (v24) answered but music playback 404'd -> server predates v25 decode fix. Zip rebuilt with server/ prefix and verified live.
+- Music delete: app has a red trash per track row (paintTracks in src/app.js) -> DELETE /api/music-file/<path> (new server route, path-guarded, logs to activity.log). Requires BOTH app v32 and server rerun.
+- Verified locally end-to-end with Jamal's exact filenames (apostrophes, parens, spaces, underscores): GET 200 + Range 206 + DELETE 200.
+- Repo rule: pages-ucloud-dl/u/install-ubuntu.sh and server/install-ubuntu.sh are the same file - keep them in sync; Ucloud-PC.zip is `zip -r` of server/ with server/ prefix.
