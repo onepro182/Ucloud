@@ -10,6 +10,7 @@ const __dir = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8090);
 const DATA = process.env.UCLOUD_DATA || path.join(__dir, 'data');
 const FILES = path.join(DATA, 'files');
+const SERVER_VERSION = 2; // bump on server.js changes; GET /api/version is public
 fs.mkdirSync(FILES, { recursive: true });
 const db = new DatabaseSync(path.join(DATA, 'ucloud.db'));
 db.exec(`
@@ -85,6 +86,8 @@ const server = http.createServer(async (req, res) => {
       catch { return json(res, 409, { error: 'name taken' }); }
     }
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, ts: Date.now() });
+    if (url.pathname === '/api/version') return json(res, 200, { version: SERVER_VERSION });
+
     if (url.pathname === '/api/invite' && req.method === 'GET') { const uidI = userFrom(req, url); if (!uidI) return json(res, 401, { error: 'login required' }); return json(res, 200, { invite: INVITE }); }
     if (url.pathname === '/api/login' && req.method === 'POST') {
       const { name, password } = JSON.parse(await readBody(req));

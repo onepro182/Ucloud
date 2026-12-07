@@ -93,7 +93,7 @@ export function mountApp(ctx) {
       const v = document.getElementById('view'); v.style.display = 'none'; v.innerHTML = '';
       say('Supprimé du serveur: ' + it.name);
       load();
-    } catch (err) { say('Erreur suppression: ' + (err.message || err)); }
+    } catch (err) { alert('Suppression impossible: ' + (err.message || err) + ' - le serveur doit etre mis a jour.'); say('Erreur suppression: ' + (err.message || err)); }
   }
   function openLocal(m) {
     let srv = items.find(i => i.name === m.name && String(i.taken) === String(m.taken));
@@ -239,7 +239,7 @@ export function mountApp(ctx) {
               if (!r.ok) throw new Error('HTTP ' + r.status);
               say('Supprimé du serveur: ' + t.n);
               render();
-            } catch (err) { say('Erreur suppression: ' + (err.message || err)); }
+            } catch (err) { alert('Suppression impossible: ' + (err.message || err) + ' - le serveur doit etre mis a jour.'); say('Erreur suppression: ' + (err.message || err)); }
           });
         };
         paintFolders();
@@ -376,7 +376,7 @@ export function mountApp(ctx) {
         if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
         pidx = -1; playlist = [];
         paintPlayer(); render();
-      } catch (err) { say('Erreur suppression: ' + (err.message || err)); }
+      } catch (err) { alert('Suppression impossible: ' + (err.message || err) + ' - le serveur doit etre mis a jour.'); say('Erreur suppression: ' + (err.message || err)); }
     }; }
     bar.querySelector('#pplay').onclick = () => { clack(); if (audio) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); paintPlayer(); } };
     bar.querySelector('#pprev').onclick = () => { clack(); playTrack(pidx - 1); };

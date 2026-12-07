@@ -96,9 +96,49 @@ RestartSec=5
 WantedBy=multi-user.target
 UNIT
 
+cat > /opt/ucloud/selfupdate.sh <<'SUP'
+#!/usr/bin/env bash
+set -uo pipefail
+V=$(curl -fsSL -m 10 https://ucloud-dl.pages.dev/u/server-version.json | grep -o '"version":[0-9]*' | grep -o '[0-9]*' || true)
+[ -n "$V" ] || exit 0
+CUR=$(curl -fsSL -m 5 http://localhost:8090/api/version | grep -o '"version":[0-9]*' | grep -o '[0-9]*' || echo 0)
+[ "$V" -gt "$CUR" ] || exit 0
+rm -rf /tmp/ucloud-x /tmp/ucloud.zip && mkdir -p /tmp/ucloud-x
+curl -fsSL https://ucloud-dl.pages.dev/u/Ucloud-PC.zip -o /tmp/ucloud.zip || exit 1
+unzip -o /tmp/ucloud.zip -d /tmp/ucloud-x >/dev/null || exit 1
+S=/tmp/ucloud-x/server
+[ -f "$S/server.js" ] || exit 1
+cp -a "$S"/. /opt/ucloud/server/
+systemctl restart ucloud
+SUP
+chmod +x /opt/ucloud/selfupdate.sh
+chown -R ucloud:ucloud /opt/ucloud
+
+cat > /etc/systemd/system/ucloud-selfupdate.service <<UNIT
+[Unit]
+Description=Ucloud server self-update
+[Service]
+Type=oneshot
+ExecStart=/opt/ucloud/selfupdate.sh
+UNIT
+
+cat > /etc/systemd/system/ucloud-selfupdate.timer <<UNIT
+[Unit]
+Description=Ucloud server self-update schedule
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+[Install]
+WantedBy=timers.target
+UNIT
+
 systemctl daemon-reload
 systemctl enable ucloud ucloud-tunnel
+systemctl enable --now ucloud-selfupdate.timer
 systemctl restart ucloud ucloud-tunnel
+sleep 3
+echo "SERVER VERSION: $(curl -s -m 5 http://localhost:8090/api/version || echo 'INJOIGNABLE - envoie moi ce message')"
+echo "OK - serveur mis a jour."
 
 # Never sleep (always-on server): ignore lid + suspend
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1 || true

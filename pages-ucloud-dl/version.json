@@ -1,1 +1,1 @@
-{"version": 35, "notes": "Nouvelle signature de securite. Reinstall necessaire une fois (voir instructions)."}
+{"version": 36, "notes": "Erreur visible si le serveur refuse une suppression."}
