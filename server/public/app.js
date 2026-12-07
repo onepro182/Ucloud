@@ -178,16 +178,22 @@ export function mountApp(ctx) {
       m.querySelectorAll('.frow').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
     } else if (V === 'music') {
       fetch(base + '/api/music', { headers: H() }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => {
-        playlist = j.tracks || [];
+        playlist = (j.tracks || []).sort((a, b) => ((a.dir || '') + '/' + a.n).localeCompare((b.dir || '') + '/' + b.n));
         if (!playlist.length) { m.innerHTML = '<p class="empty">Aucun fichier audio dans le dossier music du serveur.</p>'; return; }
         const byD = {}; for (const t of playlist) { (byD[t.dir || 'Musique'] = byD[t.dir || 'Musique'] || []).push(t); }
-        let html = '';
-        for (const d of Object.keys(byD).sort()) {
-          html += '<h3 style="margin:14px 2px 6px;font-size:13px;color:#9fb3ff">📁 ' + esc(d) + '</h3><div class="flist">'
-            + byD[d].map(t => '<div class="frow mrow" data-i="' + playlist.indexOf(t) + '"><span class="fi">🎵</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div></div>').join('') + '</div>';
-        }
-        m.innerHTML = html;
-        m.querySelectorAll('.mrow').forEach(d => d.onclick = () => playTrack(Number(d.dataset.i)));
+        const ds = Object.keys(byD).sort();
+        const paintFolders = () => {
+          m.innerHTML = '<div class="alb">' + ds.map(d => '<div class="acard" data-d="' + esc(d) + '"><div class="docc">🎵</div><div class="an">' + esc(d) + '<small>' + byD[d].length + ' piste(s)</small></div></div>').join('') + '</div>';
+          m.querySelectorAll('.acard').forEach(c => c.onclick = () => paintTracks(c.dataset.d));
+        };
+        const paintTracks = d => {
+          const arr = byD[d];
+          m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="mbck" style="cursor:pointer;color:#3b6cff">← Dossiers</span> · 📁 ' + esc(d) + '</h3><div class="flist">'
+            + arr.map(t => '<div class="frow mrow" data-i="' + playlist.indexOf(t) + '"><span class="fi">🎵</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div></div>').join('') + '</div>';
+          m.querySelector('#mbck').onclick = paintFolders;
+          m.querySelectorAll('.mrow').forEach(x => x.onclick = () => playTrack(Number(x.dataset.i)));
+        };
+        paintFolders();
       }).catch(() => { m.innerHTML = '<p class="empty">Musique indisponible (mets le serveur à jour).</p>'; });
     } else if (V === 'prefs') {
       m.innerHTML = '<div id="prefsc" class="prefs"></div>';
