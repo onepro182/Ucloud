@@ -131,3 +131,14 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 ## PingGCDP v1.0.3 (2026-12-07)
 - Bug: installer shows "PingGCDP ne peut pas être fermé... Réessayer" forever. customInit kill used WMI path filter (misses processes whose path can't be queried, e.g. app run as admin).
 - Fix: customInit uses taskkill /F /T by image name (PingGCDP.exe, mysqld.exe, php.exe) + wait. Workaround for Jamal: taskkill the 3 processes in PowerShell, or restart PC and install before opening PingGCDP.
+
+## v24 (2026-12-07) - Video tab + IPTV
+- New Vidéo tab: server video folders (/srv/ucloud/files/video, grouped by folder, streamed with Range) + IPTV: paste M3U playlist links, channels list, playback via hls.js; server /api/proxy handles CORS + m3u8 URL rewriting.
+- Server: /api/videos + /api/video-file + /api/proxy.
+
+## v25 (2026-12-07) - Audio no-sound fix
+- Bug: no sound on files with spaces/accents/commas. Cause: server did not decodeURIComponent the music-file path -> 404. Fixed for music-file + video-file. Client shows an error toast on audio failure.
+- Server update needed on Jamal's machine (rerun install-ubuntu.sh).
+
+## PingGCDP v1.0.3 (2026-12-07)
+- Installer kills leftover processes via taskkill /F /T by image name. Live on /u/pinggcdp/.
