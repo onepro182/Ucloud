@@ -102,3 +102,9 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 - Bug : après le 1er compte, /api/register exigeait UCLOUD_INVITE, qui n'était défini nulle part → "registration closed" pour tout nouveau compte (et aucun client n'avait de champ code). C'est pour ça que l'utilisateur iPhone de Jamal ne pouvait pas entrer.
 - Fix : le serveur génère et persiste un code dans DATA/invite.txt si UCLOUD_INVITE absent ; GET /api/invite (auth) le renvoie ; les clients (PWA, web, Android) ont un champ "Code d'invitation" à la création de compte et l'affichent dans Paramètres.
 - Ucloud-PC.zip reconstruit ; le serveur doit être mis à jour une fois (même commande d'install) pour que les nouveaux comptes marchent.
+
+## PingGCDP v1.0.0 + APK v19b (7 déc 2026)
+- APK v19b (release "latest", sha df3ccd1) redéployé : l'auto-update Android propose verrou biométrique + suppression/albums + code d'invitation.
+- PingGCDP : repo privé onepro182/PingGCDP (branche main), CI windows → release "latest" (PingGCDP-Setup-1.0.0.exe ~160 Mo + latest.yml). L'exe dépasse la limite Pages de 25 Mo et R2 n'est pas activé sur le compte → le worker Pages PROXY /u/pinggcdp/<fichier> vers les assets de la release GitHub privée (secret GH_TOKEN sur le projet Pages, listing release caché 5 min dans KV pg-rel). latest.yml caché no-store, exe max-age=3600.
+- electron-updater pointe https://ucloud-dl.pages.dev/u/pinggcdp/ (publish.url dans package.json) : les maj auto passent par le même proxy. Page de téléchargement : /u/pinggcdp/ (index statique).
+- Jamal n'a pas encore renvoyé app.asar (desktop-app.txt) — la coquille Electron est faite sans ; si l'asar arrive, comparer la disposition des données.

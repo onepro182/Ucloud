@@ -5,6 +5,27 @@ const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', 
 export default {
   async fetch(request, env) {
     const u = new URL(request.url);
+    if (u.pathname.startsWith('/u/pinggcdp/')) {
+      const name = u.pathname.slice('/u/pinggcdp/'.length);
+      if (name === '' || name === 'index.html') return env.ASSETS.fetch(request);
+      if (!/^[\w.-]+$/.test(name)) return new Response('bad', { status: 400 });
+      let rel = await env.ADDR.get('pg-rel'); const ts = Number(await env.ADDR.get('pg-rel-ts')) || 0;
+      if (!rel || Date.now() / 1000 - ts > 300) {
+        const r = await fetch('https://api.github.com/repos/onepro182/PingGCDP/releases/tags/latest', { headers: { authorization: 'Bearer ' + env.GH_TOKEN, 'user-agent': 'ucloud-dl', accept: 'application/vnd.github+json' } });
+        if (!r.ok) return new Response('upstream', { status: 502 });
+        rel = await r.text(); await env.ADDR.put('pg-rel', rel); await env.ADDR.put('pg-rel-ts', String(Math.floor(Date.now() / 1000)));
+      }
+      let asset; try { asset = JSON.parse(rel).assets.find(a => a.name === name); } catch {}
+      if (!asset) return new Response('not found', { status: 404 });
+      const g = await fetch('https://api.github.com/repos/onepro182/PingGCDP/releases/assets/' + asset.id, { headers: { authorization: 'Bearer ' + env.GH_TOKEN, 'user-agent': 'ucloud-dl', accept: 'application/octet-stream' } });
+      if (!g.ok || !g.body) return new Response('upstream', { status: 502 });
+      const h = new Headers();
+      h.set('content-type', name.endsWith('.yml') ? 'text/yaml' : 'application/octet-stream');
+      const len = g.headers.get('content-length'); if (len) h.set('content-length', len);
+      h.set('content-disposition', 'attachment; filename="' + name + '"');
+      h.set('cache-control', name === 'latest.yml' ? 'no-store' : 'public, max-age=3600');
+      return new Response(g.body, { headers: h });
+    }
     if (u.pathname === '/server.json') {
       const url = (await env.ADDR.get('url')) || '';
       return new Response(JSON.stringify({ url, lan: (await env.ADDR.get('lan')) || '', ts: Number(await env.ADDR.get('ts')) || 0 }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' } });
