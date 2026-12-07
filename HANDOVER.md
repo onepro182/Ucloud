@@ -146,3 +146,13 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 ## v26 (2026-12-07) - Mechanical cassette buttons
 - Deck buttons: Web Audio "clack" + press-down animation + navigator.vibrate on Android.
 - APK build 0d216ad live. PWA live (version.json=26).
+
+## v27 (2026-12-07) - Spotify search
+- Musique tab: Spotify search box (worker /api/spotify-search, client-credentials token cached in KV; SPOTIFY_ID + SPOTIFY_SECRET as Pages secrets), 30s previews inline, "Spotify" deep link per track.
+
+## v28 (2026-12-07) - Cassette player UX
+- Stop clears the queue and closes the bar; bar only visible on the Musique tab.
+
+## v29 (2026-12-07) - Server M3U playlists
+- Vidéo tab lists .m3u/.m3u8 files from the server video folder; tap to browse channels and play (proxied when needed).
+- NOTE: Spotify credentials first submitted were invalid (8-char Client ID); replacement vault link sent.
