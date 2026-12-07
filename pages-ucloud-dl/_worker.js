@@ -15,7 +15,7 @@ export default {
         if (!r.ok) return new Response('upstream', { status: 502 });
         rel = await r.text(); await env.ADDR.put('pg-rel', rel); await env.ADDR.put('pg-rel-ts', String(Math.floor(Date.now() / 1000)));
       }
-      let asset; try { asset = JSON.parse(rel).assets.find(a => a.name === name); } catch {}
+      let asset; try { const assets = JSON.parse(rel).assets; asset = assets.find(a => a.name === name) || (name === 'PingGCDP-Setup.exe' ? assets.find(a => a.name.endsWith('.exe')) : null); } catch {}
       if (!asset) return new Response('not found', { status: 404 });
       const g = await fetch('https://api.github.com/repos/onepro182/PingGCDP/releases/assets/' + asset.id, { headers: { authorization: 'Bearer ' + env.GH_TOKEN, 'user-agent': 'ucloud-dl', accept: 'application/octet-stream' } });
       if (!g.ok || !g.body) return new Response('upstream', { status: 502 });

@@ -48,6 +48,7 @@ export function mountApp(ctx) {
      <button data-v="photos" class="on">🖼️<span>Photos</span></button>
      <button data-v="albums">🗂️<span>Albums</span></button>
      <button data-v="files">📁<span>Fichiers</span></button>
+     <button data-v="music">🎵<span>Musique</span></button>
      <button data-v="prefs">⚙️<span>Paramètres</span></button>
    </nav>
    <input id="up" type="file" multiple hidden>
@@ -175,6 +176,19 @@ export function mountApp(ctx) {
       const fs = items.filter(i => i.kind !== 'photo' && i.kind !== 'video');
       m.innerHTML = fs.length ? '<div class="flist">' + fs.map(it => '<div class="frow" data-s="' + it.id + '"><span class="fi">📄</span><div><div>' + esc(it.name) + '</div><small>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleDateString('fr-FR') + '</small></div></div>').join('') + '</div>' : '<p class="empty">Aucun fichier</p>';
       m.querySelectorAll('.frow').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
+    } else if (V === 'music') {
+      fetch(base + '/api/music', { headers: H() }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => {
+        playlist = j.tracks || [];
+        if (!playlist.length) { m.innerHTML = '<p class="empty">Aucun fichier audio dans le dossier music du serveur.</p>'; return; }
+        const byD = {}; for (const t of playlist) { (byD[t.dir || 'Musique'] = byD[t.dir || 'Musique'] || []).push(t); }
+        let html = '';
+        for (const d of Object.keys(byD).sort()) {
+          html += '<h3 style="margin:14px 2px 6px;font-size:13px;color:#9fb3ff">📁 ' + esc(d) + '</h3><div class="flist">'
+            + byD[d].map(t => '<div class="frow mrow" data-i="' + playlist.indexOf(t) + '"><span class="fi">🎵</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div></div>').join('') + '</div>';
+        }
+        m.innerHTML = html;
+        m.querySelectorAll('.mrow').forEach(d => d.onclick = () => playTrack(Number(d.dataset.i)));
+      }).catch(() => { m.innerHTML = '<p class="empty">Musique indisponible (mets le serveur à jour).</p>'; });
     } else if (V === 'prefs') {
       m.innerHTML = '<div id="prefsc" class="prefs"></div>';
       const head = document.createElement('div');
@@ -196,9 +210,35 @@ export function mountApp(ctx) {
   }
   root.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
     V = b.dataset.v; root.querySelectorAll('.nav button').forEach(x => x.classList.toggle('on', x === b));
-    $('fab').style.display = V === 'prefs' ? 'none' : 'block';
+    $('fab').style.display = (V === 'prefs' || V === 'music') ? 'none' : 'block';
     render();
   });
+  // Music player (streams from the server's music folder)
+  let playlist = [], pidx = -1, audio = null;
+  function paintPlayer() {
+    let bar = $('pbar');
+    if (pidx < 0 || !playlist[pidx]) { if (bar) bar.style.display = 'none'; return; }
+    const t = playlist[pidx];
+    if (!bar) { bar = document.createElement('div'); bar.id = 'pbar'; bar.style.cssText = 'display:none;position:fixed;left:0;right:0;bottom:64px;background:#111936;border-top:1px solid #222c55;padding:8px 12px;z-index:4;align-items:center;gap:8px'; root.appendChild(bar); }
+    bar.style.display = 'flex';
+    bar.innerHTML = '<button id="pprev" style="background:#222c55;color:#fff;border:0;border-radius:8px;padding:8px 10px">⏮</button>'
+      + '<button id="pplay" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px">' + (audio && !audio.paused ? '⏸' : '▶') + '</button>'
+      + '<button id="pnext" style="background:#222c55;color:#fff;border:0;border-radius:8px;padding:8px 10px">⏭</button>'
+      + '<div style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px">' + esc(t.n) + '</div>';
+    bar.querySelector('#pplay').onclick = () => { if (audio) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); paintPlayer(); } };
+    bar.querySelector('#pprev').onclick = () => playTrack(pidx - 1);
+    bar.querySelector('#pnext').onclick = () => playTrack(pidx + 1);
+  }
+  function playTrack(i) {
+    if (!playlist.length) return;
+    pidx = (i + playlist.length) % playlist.length;
+    const t = playlist[pidx];
+    if (!audio) { audio = new Audio(); audio.onended = () => playTrack(pidx + 1); audio.onplay = paintPlayer; audio.onpause = paintPlayer; }
+    audio.src = base + '/api/music-file/' + t.p.split('/').map(encodeURIComponent).join('/') + '?token=' + T;
+    audio.play().catch(() => {});
+    paintPlayer();
+  }
+
   // Upload with progress (XHR gives upload progress).
   function putBlob(blob, name, taken, kind, onp) {
     return new Promise((ok, ko) => {

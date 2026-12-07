@@ -108,3 +108,8 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 - PingGCDP : repo privé onepro182/PingGCDP (branche main), CI windows → release "latest" (PingGCDP-Setup-1.0.0.exe ~160 Mo + latest.yml). L'exe dépasse la limite Pages de 25 Mo et R2 n'est pas activé sur le compte → le worker Pages PROXY /u/pinggcdp/<fichier> vers les assets de la release GitHub privée (secret GH_TOKEN sur le projet Pages, listing release caché 5 min dans KV pg-rel). latest.yml caché no-store, exe max-age=3600.
 - electron-updater pointe https://ucloud-dl.pages.dev/u/pinggcdp/ (publish.url dans package.json) : les maj auto passent par le même proxy. Page de téléchargement : /u/pinggcdp/ (index statique).
 - Jamal n'a pas encore renvoyé app.asar (desktop-app.txt) — la coquille Electron est faite sans ; si l'asar arrive, comparer la disposition des données.
+
+## Ucloud v20 : lecteur musique (7 déc 2026)
+- Onglet 🎵 Musique dans l'app (Android + PWA) : lit les fichiers audio du dossier files/music du serveur (/srv/ucloud/files/music chez Jamal), groupés par sous-dossier, lecture en streaming avec barre lecteur (lecture/pause/suivant/précédent, enchaînement auto).
+- server.js : GET /api/music (scan files/music, cache 30s) + GET /api/music-file/<path> (stream avec Range), MIME audio ajoutés. Mise à jour serveur requise (Ucloud-PC.zip reconstruit).
+- Jellyfin reste sa solution bibliothèque ; le lecteur Ucloud est le complément simple dans son app.

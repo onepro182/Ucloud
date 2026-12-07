@@ -21,7 +21,20 @@ CREATE INDEX IF NOT EXISTS idx_items ON items(user_id, taken);
 `);
 try { db.exec("ALTER TABLE items ADD COLUMN album TEXT DEFAULT ''"); } catch {}
 const MIME = { '.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.gif':'image/gif','.webp':'image/webp','.heic':'image/heic',
-  '.mp4':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.pdf':'application/pdf' };
+  '.mp4':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.pdf':'application/pdf',
+  '.mp3':'audio/mpeg','.m4a':'audio/mp4','.aac':'audio/aac','.ogg':'audio/ogg','.oga':'audio/ogg','.flac':'audio/flac','.wav':'audio/wav','.opus':'audio/ogg','.wma':'audio/x-ms-wma' };
+const AUDIO = new Set(['.mp3','.m4a','.aac','.ogg','.oga','.flac','.wav','.opus','.wma']);
+let musicCache = { ts: 0, tracks: [] };
+function scanMusic() {
+  if (Date.now() - musicCache.ts < 30000) return musicCache.tracks;
+  const root = path.join(FILES, 'music'); const out = [];
+  const walk = d => { let es; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) { const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (AUDIO.has(path.extname(e.name).toLowerCase())) { const rel = path.relative(root, full).split(path.sep).join('/');
+        try { out.push({ n: e.name, p: rel, dir: path.dirname(rel) === '.' ? '' : path.dirname(rel), size: fs.statSync(full).size }); } catch {} } } };
+  walk(root); musicCache = { ts: Date.now(), tracks: out }; return out;
+}
 const kindOf = (mime, name) => mime.startsWith('image/') ? 'photo' : mime.startsWith('video/') ? 'video'
   : (/scan|doc/i.test(name) || mime === 'application/pdf') ? 'document' : 'file';
 const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
@@ -163,6 +176,20 @@ const server = http.createServer(async (req, res) => {
         db.prepare('DELETE FROM items WHERE id=?').run(it.id);
         try { fs.appendFileSync(path.join(DATA, 'activity.log'), new Date().toISOString().slice(0, 16).replace('T', ' ') + ' delete ' + it.name + '\n'); } catch {}
         return json(res, 200, { ok: true });
+      }
+      if (url.pathname === '/api/music' && req.method === 'GET') return json(res, 200, { tracks: scanMusic() });
+      const mm = url.pathname.match(/^\/api\/music-file\/(.+)$/);
+      if (mm && req.method === 'GET') { // stream music with Range (for the player)
+        const rel = mm[1]; const full = path.join(FILES, 'music', rel);
+        if (!full.startsWith(path.join(FILES, 'music') + path.sep) || !fs.existsSync(full)) return json(res, 404, { error: 'not found' });
+        const mime = MIME[path.extname(full).toLowerCase()] || 'application/octet-stream';
+        const size = fs.statSync(full).size;
+        const hdr = { 'content-type': mime, 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=86400' };
+        const rg = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+        if (rg) { const s0 = rg[1] ? Number(rg[1]) : 0; const e0 = rg[2] ? Math.min(Number(rg[2]), size - 1) : size - 1;
+          res.writeHead(206, { ...hdr, 'content-range': `bytes ${s0}-${e0}/${size}`, 'content-length': e0 - s0 + 1 });
+          return fs.createReadStream(full, { start: s0, end: e0 }).pipe(res); }
+        res.writeHead(200, { ...hdr, 'content-length': size }); return fs.createReadStream(full).pipe(res);
       }
       return json(res, 404, { error: 'unknown route' });
     }
