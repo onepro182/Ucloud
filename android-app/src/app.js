@@ -249,9 +249,21 @@ export function mountApp(ctx) {
             const byD = {}; for (const t of vlist) { (byD[t.dir || 'Vidéos'] = byD[t.dir || 'Vidéos'] || []).push(t); }
             const arr = byD[d] || [];
             m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck2" style="cursor:pointer;color:#3b6cff">← Dossiers</span> · 📁 ' + esc(d) + '</h3><div class="flist">'
-              + arr.map(t => '<div class="frow vrow" data-i="' + vlist.indexOf(t) + '"><span class="fi">🎬</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div></div>').join('') + '</div>';
+              + arr.map(t => '<div class="frow vrow" data-i="' + vlist.indexOf(t) + '"><span class="fi">' + (/\.m3u8?$/i.test(t.p) ? '📺' : '🎬') + '</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div></div>').join('') + '</div>';
             m.querySelector('#vbck2').onclick = paintFolders;
-            m.querySelectorAll('.vrow').forEach(x => x.onclick = () => { const t = vlist[Number(x.dataset.i)]; playVideo(base + '/api/video-file/' + t.p.split('/').map(encodeURIComponent).join('/') + '?token=' + T, t.n, false); });
+            m.querySelectorAll('.vrow').forEach(x => x.onclick = () => { const t = vlist[Number(x.dataset.i)];
+              const u2 = base + '/api/video-file/' + t.p.split('/').map(encodeURIComponent).join('/') + '?token=' + T;
+              if (/\.m3u8?$/i.test(t.p)) {
+                m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck5" style="cursor:pointer;color:#3b6cff">← Retour</span> · 📺 ' + esc(t.n) + '</h3><p class="empty">Chargement des chaînes...</p>';
+                m.querySelector('#vbck5').onclick = () => paintTracksV(d);
+                fetch(u2).then(r => r.text()).then(txt => {
+                  const chans = parseM3U(txt);
+                  m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck5" style="cursor:pointer;color:#3b6cff">← Retour</span> · 📺 ' + esc(t.n) + '</h3><div class="flist">'
+                    + (chans.length ? chans.map((c, i) => '<div class="frow crow" data-i="' + i + '"><span class="fi">▶</span><div><div>' + esc(c.n) + '</div><small>' + esc(c.u.slice(0, 60)) + '</small></div></div>').join('') : '<p class="empty">Aucune chaîne dans cette playlist.</p>') + '</div>';
+                  m.querySelector('#vbck5').onclick = () => paintTracksV(d);
+                  m.querySelectorAll('.crow').forEach(x2 => x2.onclick = () => playVideo(chans[Number(x2.dataset.i)].u, chans[Number(x2.dataset.i)].n, true));
+                }).catch(() => { m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck5" style="cursor:pointer;color:#3b6cff">← Retour</span> · 📺 ' + esc(t.n) + '</h3><p class="empty">Playlist illisible.</p>'; m.querySelector('#vbck5').onclick = () => paintTracksV(d); });
+              } else playVideo(u2, t.n, false); });
           };
           paintFolders();
         }).catch(() => { m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="vbck" style="cursor:pointer;color:#3b6cff">← Retour</span> · 🎬 Vidéos du serveur</h3><p class="empty">Vidéos indisponibles (mets le serveur à jour).</p>'; m.querySelector('#vbck').onclick = paintHome; });
