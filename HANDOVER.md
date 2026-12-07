@@ -113,3 +113,12 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 - Onglet 🎵 Musique dans l'app (Android + PWA) : lit les fichiers audio du dossier files/music du serveur (/srv/ucloud/files/music chez Jamal), groupés par sous-dossier, lecture en streaming avec barre lecteur (lecture/pause/suivant/précédent, enchaînement auto).
 - server.js : GET /api/music (scan files/music, cache 30s) + GET /api/music-file/<path> (stream avec Range), MIME audio ajoutés. Mise à jour serveur requise (Ucloud-PC.zip reconstruit).
 - Jellyfin reste sa solution bibliothèque ; le lecteur Ucloud est le complément simple dans son app.
+
+## v21 (2026-12-07) - Music folders
+- Music tab shows each server folder separately; tap a folder to see its tracks.
+
+## v22 (2026-12-07) - Cassette player
+- Music player now looks like a cassette deck: spinning reels while playing, tape-deck transport buttons (prev/play/next/stop), track name on the label.
+- CSS in pages-ucloud-dl/app/index.html, server/public/index.html, android-app/www/index.html; paintPlayer in app.js (shared, copied to 3 places).
+- Static preview: https://ucloud-dl.pages.dev/cassette-demo
+- version.json = 22; APK built by CI (release `latest`).
