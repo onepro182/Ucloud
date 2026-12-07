@@ -183,9 +183,28 @@ export function mountApp(ctx) {
         if (!playlist.length) { m.innerHTML = '<p class="empty">Aucun fichier audio dans le dossier music du serveur.</p>'; return; }
         const byD = {}; for (const t of playlist) { (byD[t.dir || 'Musique'] = byD[t.dir || 'Musique'] || []).push(t); }
         const ds = Object.keys(byD).sort();
+        const wireSp = () => {
+          const go = m.querySelector('#spgo'); if (!go) return;
+          go.onclick = async () => {
+            const q = m.querySelector('#spq').value.trim(); if (!q) return;
+            const box = m.querySelector('#spres'); box.innerHTML = '<p class="empty">Recherche...</p>';
+            try {
+              const r = await fetch('https://ucloud-dl.pages.dev/api/spotify-search?q=' + encodeURIComponent(q));
+              const j2 = await r.json();
+              const ts = j2.tracks || [];
+              box.innerHTML = ts.length ? '<div class="flist">' + ts.map(t => '<div class="frow"><span class="fi">🎵</span><div><div>' + esc(t.n) + '</div><small>' + esc(t.artist) + '</small></div>'
+                + (t.preview ? '<button class="sppv" data-u="' + esc(t.preview) + '" data-n="' + esc(t.n + ' - ' + t.artist) + '" style="background:#1db954;color:#fff;border:0;border-radius:8px;padding:6px 10px">▶</button>' : '')
+                + '<button class="spop" data-u="' + esc(t.url) + '" style="background:#191414;color:#1db954;border:1px solid #1db954;border-radius:8px;padding:6px 10px">Spotify</button></div>').join('') + '</div>' : '<p class="empty">Aucun résultat</p>';
+              box.querySelectorAll('.sppv').forEach(b => b.onclick = () => playPreview(b.dataset.u, b.dataset.n));
+              box.querySelectorAll('.spop').forEach(b => b.onclick = () => window.open(b.dataset.u, '_blank'));
+            } catch { box.innerHTML = '<p class="empty">Recherche impossible (réseau).</p>'; }
+          };
+        };
         const paintFolders = () => {
-          m.innerHTML = '<div class="alb">' + ds.map(d => '<div class="acard" data-d="' + esc(d) + '"><div class="docc">🎵</div><div class="an">' + esc(d) + '<small>' + byD[d].length + ' piste(s)</small></div></div>').join('') + '</div>';
+          m.innerHTML = '<div style="display:flex;gap:6px;margin:2px 2px 10px"><input id="spq" placeholder="Recherche Spotify..." style="flex:1;background:#0b1020;border:1px solid #2a3565;border-radius:8px;color:#e8ecf8;padding:10px;font-size:14px"><button id="spgo" style="background:#1db954;color:#fff;border:0;border-radius:8px;padding:10px 12px">Spotify</button></div><div id="spres"></div>'
+            + '<div class="alb">' + ds.map(d => '<div class="acard" data-d="' + esc(d) + '"><div class="docc">🎵</div><div class="an">' + esc(d) + '<small>' + byD[d].length + ' piste(s)</small></div></div>').join('') + '</div>';
           m.querySelectorAll('.acard').forEach(c => c.onclick = () => paintTracks(c.dataset.d));
+          wireSp();
         };
         const paintTracks = d => {
           const arr = byD[d];
@@ -327,13 +346,19 @@ export function mountApp(ctx) {
     } catch {}
     try { navigator.vibrate && navigator.vibrate(15); } catch {}
   }
+  function playPreview(u, label) {
+    playlist = [{ n: label, prev: u }]; pidx = 0;
+    if (!audio) { audio = new Audio(); audio.onplay = paintPlayer; audio.onpause = paintPlayer; }
+    audio.onended = null; audio.onerror = () => say('Aperçu indisponible');
+    audio.src = u; audio.play().catch(() => {}); paintPlayer();
+  }
   function playTrack(i) {
     if (!playlist.length) return;
     pidx = (i + playlist.length) % playlist.length;
     const t = playlist[pidx];
     if (!audio) { audio = new Audio(); audio.onended = () => playTrack(pidx + 1); audio.onplay = paintPlayer; audio.onpause = paintPlayer; }
     audio.onerror = () => say('Erreur lecture: ' + t.n + ' (mets le serveur à jour)');
-    audio.src = base + '/api/music-file/' + t.p.split('/').map(encodeURIComponent).join('/') + '?token=' + T;
+    audio.src = t.prev ? t.prev : base + '/api/music-file/' + t.p.split('/').map(encodeURIComponent).join('/') + '?token=' + T;
     audio.play().catch(() => {});
     paintPlayer();
   }
