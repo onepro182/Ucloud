@@ -197,3 +197,12 @@ Remote phone access uses the free cloudflared quick tunnel; tunnel.sh publishes 
 ## v35 (7 dec 2026, live) - SIGNING KEY ROTATED (security)
 - Exposure: repo was PUBLIC with android-app/keystore/ucloud.keystore committed and passwords (ucloud123) in android.yml - anyone could sign fake "updates". Rotated: new keystore generated locally, stored ONLY as GitHub Actions secrets (KEYSTORE_B64 + KEYSTORE_PASSWORD), keystore removed from the repo tree, workflow decodes it at build time. Old key must be considered burned; history still contains it (repo going private stops new reads, rotation makes it useless anyway).
 - v35 APK is signed with the NEW key: Android will REFUSE it as an update over old installs (signature mismatch) - one manual uninstall+reinstall required, then updates work again. Server data unaffected.
+
+## v36 (2026-12-07, commit a2ea348)
+- Problem: Jamal on v34 saw delete buttons but "rien ne supprime", music "Erreur lecture". Root cause: his server still runs OLD server.js (no /api/file DELETE for music-era paths, no decodeURIComponent). Remote probing impossible: old server gates ALL /api/* behind 401.
+- server.js: SERVER_VERSION=2 + PUBLIC GET /api/version ({"version":2}) — version now checkable without auth.
+- install-ubuntu.sh: self-test at end prints "SERVER VERSION: 2" (proof for Jamal to send photo); installs self-update: /opt/ucloud/selfupdate.sh + ucloud-selfupdate.timer (hourly + 3min after boot) pulls Ucloud-PC.zip when /u/server-version.json is newer, verifies, swaps server/, restarts ucloud. After this one manual rerun Jamal never runs a command again.
+- pages: /u/server-version.json {"version":2} (bump with server changes).
+- app v36 (APK md5 adb66e9c7847744da717f032d6526249): delete failures now show a real alert "Suppression impossible: ... - le serveur doit etre mis a jour." in all 3 delete handlers (viewer/local photo/music) instead of silent fail.
+- Jamal answer: server CANNOT be updated from his phone (tunnel is HTTP-only to app port, no exec; SSH only on home wifi). One last manual installer run at home, then self-update takes over.
+- RULE: bump SERVER_VERSION in server.js + /u/server-version.json together when server behavior changes.
