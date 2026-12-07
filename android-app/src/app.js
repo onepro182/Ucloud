@@ -226,9 +226,20 @@ export function mountApp(ctx) {
         const paintTracks = d => {
           const arr = byD[d];
           m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="mbck" style="cursor:pointer;color:#3b6cff">← Dossiers</span> · 📁 ' + esc(d) + '</h3><div class="flist">'
-            + arr.map(t => '<div class="frow mrow" data-i="' + playlist.indexOf(t) + '"><span class="fi">🎵</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div></div>').join('') + '</div>';
+            + arr.map(t => '<div class="frow mrow" data-i="' + playlist.indexOf(t) + '"><span class="fi">🎵</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div><span class="fi mdel" data-d="' + playlist.indexOf(t) + '" style="cursor:pointer;color:#ff8080">🗑</span></div>').join('') + '</div>';
           m.querySelector('#mbck').onclick = paintFolders;
           m.querySelectorAll('.mrow').forEach(x => x.onclick = () => playTrack(Number(x.dataset.i)));
+          m.querySelectorAll('.mdel').forEach(x => x.onclick = async e => {
+            e.stopPropagation();
+            const t = playlist[Number(x.dataset.d)];
+            if (!t || !confirm('Supprimer « ' + t.n + ' » du serveur ? Cette action est définitive.')) return;
+            try {
+              const r = await fetch(base + '/api/music-file/' + t.p.split('/').map(encodeURIComponent).join('/'), { method: 'DELETE', headers: H() });
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              say('Supprimé du serveur: ' + t.n);
+              render();
+            } catch (err) { say('Erreur suppression: ' + (err.message || err)); }
+          });
         };
         paintFolders();
       }).catch(() => { m.innerHTML = '<p class="empty">Musique indisponible (mets le serveur à jour).</p>'; });

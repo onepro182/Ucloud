@@ -191,6 +191,13 @@ const server = http.createServer(async (req, res) => {
       }
       if (url.pathname === '/api/music' && req.method === 'GET') return json(res, 200, { tracks: scanMusic() });
       const mm = url.pathname.match(/^\/api\/music-file\/(.+)$/);
+      if (mm && req.method === 'DELETE') { // explicit music delete (user action in the app)
+        const rel = decodeURIComponent(mm[1]); const full = path.join(FILES, 'music', rel);
+        if (!full.startsWith(path.join(FILES, 'music') + path.sep) || !fs.existsSync(full)) return json(res, 404, { error: 'not found' });
+        try { fs.unlinkSync(full); } catch (e) { return json(res, 500, { error: String(e) }); }
+        try { fs.appendFileSync(path.join(DATA, 'activity.log'), new Date().toISOString().slice(0, 16).replace('T', ' ') + ' delete music ' + rel + '\n'); } catch {}
+        return json(res, 200, { ok: true });
+      }
       if (mm && req.method === 'GET') { // stream music with Range (for the player)
         const rel = decodeURIComponent(mm[1]); const full = path.join(FILES, 'music', rel);
         if (!full.startsWith(path.join(FILES, 'music') + path.sep) || !fs.existsSync(full)) return json(res, 404, { error: 'not found' });
