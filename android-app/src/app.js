@@ -305,10 +305,27 @@ export function mountApp(ctx) {
       + '<div class="cwin"><div class="reel"></div><div class="ctape"></div><div class="reel"></div></div>'
       + '<div class="ctns"><button id="pprev">⏮</button><button id="pplay">' + (playing ? '⏸' : '▶') + '</button><button id="pnext">⏭</button><button id="pstop">⏹</button></div>'
       + '</div>';
-    bar.querySelector('#pplay').onclick = () => { if (audio) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); paintPlayer(); } };
-    bar.querySelector('#pprev').onclick = () => playTrack(pidx - 1);
-    bar.querySelector('#pnext').onclick = () => playTrack(pidx + 1);
-    bar.querySelector('#pstop').onclick = () => { if (audio) audio.pause(); pidx = -1; paintPlayer(); };
+    bar.querySelector('#pplay').onclick = () => { clack(); if (audio) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); paintPlayer(); } };
+    bar.querySelector('#pprev').onclick = () => { clack(); playTrack(pidx - 1); };
+    bar.querySelector('#pnext').onclick = () => { clack(); playTrack(pidx + 1); };
+    bar.querySelector('#pstop').onclick = () => { clack(); if (audio) audio.pause(); pidx = -1; paintPlayer(); };
+  }
+  let AC = null;
+  function clack() { // mechanical deck-button clack (Web Audio, no file needed) + haptic
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      const t = AC.currentTime;
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'square'; o.frequency.setValueAtTime(1800, t); o.frequency.exponentialRampToValueAtTime(400, t + 0.03);
+      g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.07);
+      const b = AC.createBuffer(1, 2205, 22050), d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const n = AC.createBufferSource(), g2 = AC.createGain();
+      n.buffer = b; g2.gain.setValueAtTime(0.3, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      n.connect(g2); g2.connect(AC.destination); n.start(t);
+    } catch {}
+    try { navigator.vibrate && navigator.vibrate(15); } catch {}
   }
   function playTrack(i) {
     if (!playlist.length) return;
