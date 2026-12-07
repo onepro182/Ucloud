@@ -83,3 +83,13 @@
 - v5 : fichiers >20 Mo découpés en morceaux de 15 Mo (`__parts__/<sha>/<i>` + `__big__/<sha>/info`), reprise par morceau, recomposition côté admin via `pingsend-build/pull.py` (vérifié : sha identique). Plafond 300 Mo/fichier.
 - v6 : dossiers ignorés par défaut (node_modules, .git, dist, build, release, cache, .vs, bin, obj, runtime, locales...) + binaires ignorés (.dll/.exe/.pak/.zip/.bin/.dat...), chaque catégorie affichée une ligne. Les builds Electron packagés remontent donc seulement leurs sources.
 - Limites gratuites : 1 Go stockage KV, 1000 écritures/jour — un très gros premier sync peut s'étaler sur plus d'un cycle.
+
+## Correctifs sécurité Gestion_financière (7 déc 2026)
+Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u/GestionFin-fix.zip (+ LISEZ-MOI.txt, APPLIQUER_CORRECTIFS.bat).
+- users-setup.php + diagnostic.php désactivés (stubs 403)
+- auth_required() ajouté : root-files.php, archive.php, categories.php
+- register réservé à l'admin (auth.php), backup import/export réservé à l'admin
+- rate-limit login : 5 échecs = 15 min (fichier .login_attempts.json dans GF_DATA_DIR)
+- change-password.html + action change_password ; flag must_change_password si admin/admin
+- autobackup quotidien (api/autobackup.php + backup_lib.php partagé) -> Backups/, 14 conservés
+- cookies session fixés avant session_start ; pas de php -l en sandbox : revue manuelle, Jamal teste
