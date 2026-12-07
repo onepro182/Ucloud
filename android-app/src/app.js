@@ -178,11 +178,13 @@ export function mountApp(ctx) {
     } else if (V === 'prefs') {
       m.innerHTML = '<div id="prefsc" class="prefs"></div>';
       const head = document.createElement('div');
-      head.innerHTML = '<div class="ptitle">Verrouillage</div>'
+      head.innerHTML = '<div class="ptitle">Inviter quelqu\'un</div><div class="phint">Code d\'invitation: <b id="pinv" style="color:#e8ecf8">...</b> (à donner pour Créer le compte)</div>'
+        + '<div class="ptitle">Verrouillage</div>'
         + '<button class="pbtn sec" id="pfl">' + (localStorage.uclock ? 'Désactiver le verrou biométrique' : 'Activer le verrou biométrique (Face ID / empreinte)') + '</button>'
         + '<div class="phint">Demande Face ID ou l\'empreinte à l\'ouverture de l\'app.</div>';
       $('prefsc') ? $('prefsc').appendChild(head) : null;
       if (ctx.onSettings) ctx.onSettings($('prefsc'));
+      fetch(base + '/api/invite', { headers: H() }).then(r => r.json()).then(j => { const e = head.querySelector('#pinv'); if (e && j.invite) e.textContent = j.invite; }).catch(() => { const e = head.querySelector('#pinv'); if (e) e.textContent = '(serveur à jour requis)'; });
       head.querySelector('#pfl').onclick = async () => {
         try {
           if (localStorage.uclock) { if (confirm('Désactiver le verrou biométrique ?')) { localStorage.removeItem('uclock'); window.__uclockOk = false; } }

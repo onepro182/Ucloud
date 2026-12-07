@@ -97,3 +97,8 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 ## Ucloud v18 (7 déc 2026)
 - Téléchargements repris après interruption : l'app télécharge par morceaux de 4 Mo (Range, déjà supporté par le serveur) dans dl-<id>.part en cache ; une coupure reprend où ça s'est arrêté. Le .part est supprimé après enregistrement dans la galerie.
 - Données serveur Ubuntu : /srv/ucloud (photos/vidéos dans /srv/ucloud/files, base dans /srv/ucloud). Taille : `du -sh /srv/ucloud`.
+
+## Correctif v19b : comptes multi-utilisateurs (7 déc 2026)
+- Bug : après le 1er compte, /api/register exigeait UCLOUD_INVITE, qui n'était défini nulle part → "registration closed" pour tout nouveau compte (et aucun client n'avait de champ code). C'est pour ça que l'utilisateur iPhone de Jamal ne pouvait pas entrer.
+- Fix : le serveur génère et persiste un code dans DATA/invite.txt si UCLOUD_INVITE absent ; GET /api/invite (auth) le renvoie ; les clients (PWA, web, Android) ont un champ "Code d'invitation" à la création de compte et l'affichent dans Paramètres.
+- Ucloud-PC.zip reconstruit ; le serveur doit être mis à jour une fois (même commande d'install) pour que les nouveaux comptes marchent.

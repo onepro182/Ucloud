@@ -45,7 +45,7 @@ async function auth(kind) {
   if (!r0.url) { $('err').textContent = 'Serveur injoignable. Essayé: ' + (r0.tried || []).join(', ') + ' (le serveur est peut-être éteint, réessaie dans 1 min)'; return; }
   S = r0.url;
   try {
-    const r = await fetch(S + '/api/' + kind, { method: 'POST', body: JSON.stringify({ name: $('u').value, password: $('p').value }) });
+    const r = await fetch(S + '/api/' + kind, { method: 'POST', body: JSON.stringify({ name: $('u').value, password: $('p').value, invite: ($('inv') && $('inv').value.trim()) || '' }) });
     const j = await r.json();
     if (!j.token) { $('err').textContent = j.error || 'Erreur'; return; }
     T = j.token; await set('tok', T); start();

@@ -51,7 +51,7 @@ main{padding:10px}
 #view{position:fixed;inset:0;background:#000e;display:none;align-items:center;justify-content:center;z-index:9}
 #view img,#view video{max-width:100%;max-height:100%}
 </style></head><body>
-<div id="login"><h2>Ucloud</h2><input id="u" placeholder="Nom" autocapitalize="none"><input id="p" type="password" placeholder="Mot de passe (8+)">
+<div id="login"><h2>Ucloud</h2><input id="u" placeholder="Nom" autocapitalize="none"><input id="p" type="password" placeholder="Mot de passe (8+)"><input id="inv" placeholder="Code d'invitation (nouveau compte)" autocapitalize="none">
 <button onclick="auth('login')">Connexion</button><button class="t" onclick="auth('register')">Créer le compte</button><div id="err"></div></div>
 <div id="app" style="display:none"></div>
 <div id="view"></div>
@@ -74,7 +74,7 @@ async function auth(a) {
   if (!S) S = await resolveServer();
   if (!S) { $('err').textContent = 'Serveur introuvable. Allume le serveur puis réessaie.'; return; }
   try {
-    const r = await fetch(S + '/api/' + a, { method: 'POST', body: JSON.stringify({ name: $('u').value, password: $('p').value }) });
+    const r = await fetch(S + '/api/' + a, { method: 'POST', body: JSON.stringify({ name: $('u').value, password: $('p').value, invite: $('inv').value.trim() }) });
     const j = await r.json();
     if (j.token) { T = localStorage.t = j.token; start(); } else $('err').textContent = j.error || 'Erreur';
   } catch (e) { $('err').textContent = 'Serveur injoignable: ' + e.message; }

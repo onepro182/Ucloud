@@ -28,7 +28,11 @@ const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'applic
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 const readBody = (req, limit = 1e6) => new Promise((ok, ko) => { let b = ''; req.on('data', c => { b += c; if (b.length > limit) { ko(new Error('big')); req.destroy(); } }); req.on('end', () => ok(b)); req.on('error', ko); });
 
-// First account can be created freely; after that, only with the invite code (UCLOUD_INVITE).
+// First account can be created freely; after that, only with the invite code.
+// Code: UCLOUD_INVITE env, else a generated code persisted in DATA/invite.txt (readable via GET /api/invite for any logged-in user).
+let INVITE = process.env.UCLOUD_INVITE || '';
+if (!INVITE) { try { INVITE = fs.readFileSync(path.join(DATA, 'invite.txt'), 'utf8').trim(); } catch {}
+  if (!INVITE) { INVITE = crypto.randomBytes(4).toString('hex'); try { fs.writeFileSync(path.join(DATA, 'invite.txt'), INVITE); } catch {} } }
 function userFrom(req, url) {
   const h = req.headers.authorization || '';
   const t = h.startsWith('Bearer ') ? h.slice(7) : url.searchParams.get('token');
@@ -49,13 +53,14 @@ const server = http.createServer(async (req, res) => {
       const { name, password, invite } = JSON.parse(await readBody(req));
       if (!name || !password || password.length < 8) return json(res, 400, { error: 'name + password (8+) required' });
       const n = db.prepare('SELECT count(*) c FROM users').get().c;
-      if (n > 0 && (!process.env.UCLOUD_INVITE || invite !== process.env.UCLOUD_INVITE)) return json(res, 403, { error: 'registration closed' });
+      if (n > 0 && invite !== INVITE) return json(res, 403, { error: "code d'invitation invalide" });
       const salt = crypto.randomBytes(16).toString('hex');
       try { const r = db.prepare('INSERT INTO users(name,salt,hash) VALUES(?,?,?)').run(name, salt, hashPw(password, salt));
         return json(res, 200, { token: newToken(Number(r.lastInsertRowid)) }); }
       catch { return json(res, 409, { error: 'name taken' }); }
     }
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, ts: Date.now() });
+    if (url.pathname === '/api/invite' && req.method === 'GET') { const uidI = userFrom(req, url); if (!uidI) return json(res, 401, { error: 'login required' }); return json(res, 200, { invite: INVITE }); }
     if (url.pathname === '/api/login' && req.method === 'POST') {
       const { name, password } = JSON.parse(await readBody(req));
       const u = db.prepare('SELECT * FROM users WHERE name=?').get(name || '');
