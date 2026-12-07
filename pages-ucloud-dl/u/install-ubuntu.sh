@@ -18,8 +18,10 @@ fi
 id ucloud >/dev/null 2>&1 || useradd -r -m -s /usr/sbin/nologin ucloud
 mkdir -p /opt/ucloud /srv/ucloud
 curl -fsSL https://ucloud-dl.pages.dev/u/Ucloud-PC.zip -o /tmp/ucloud.zip
-rm -rf /tmp/ucloud-x && unzip -o /tmp/ucloud.zip 'server/*' -d /tmp/ucloud-x >/dev/null
-rm -rf /opt/ucloud/server && mv /tmp/ucloud-x/server /opt/ucloud/server
+rm -rf /tmp/ucloud-x && mkdir -p /tmp/ucloud-x && unzip -o /tmp/ucloud.zip -d /tmp/ucloud-x >/dev/null
+S=/tmp/ucloud-x/server; [ -d /tmp/ucloud-x/Ucloud-PC/server ] && S=/tmp/ucloud-x/Ucloud-PC/server
+[ -d "$S" ] || { echo "ERREUR: dossier server introuvable dans le zip"; exit 1; }
+rm -rf /opt/ucloud/server && mv "$S" /opt/ucloud/server
 
 # cloudflared (free tunnel so the phone reaches the server outside the house)
 if ! command -v cloudflared >/dev/null; then
@@ -87,7 +89,8 @@ WantedBy=multi-user.target
 UNIT
 
 systemctl daemon-reload
-systemctl enable --now ucloud ucloud-tunnel
+systemctl enable ucloud ucloud-tunnel
+systemctl restart ucloud ucloud-tunnel
 
 # Never sleep (always-on server): ignore lid + suspend
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1 || true
