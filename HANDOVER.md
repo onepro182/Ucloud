@@ -159,3 +159,6 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 
 ## PingGCDP v1.0.4 (2026-12-07)
 - "cannot be closed" persisted through 1.0.3 -> added portable zip target (no installer). Download page /u/pinggcdp/ now offers installer + PingGCDP-portable.zip alias (worker resolves latest .zip asset).
+
+## Tunnel watchdog (install-ubuntu.sh update)
+Remote phone access uses the free cloudflared quick tunnel; tunnel.sh publishes the URL to /server.json. Failure mode seen: cloudflared stays alive but the tunnel goes dead (530), so the old `wait $CF` watchdog never noticed and the phone lost remote access while the URL in /server.json looked fresh. Fix: tunnel.sh now probes its own published URL every 60s; after 3 misses it kills cloudflared and the loop restarts with a fresh URL + republish. Ships with the same `install-ubuntu.sh` rerun (no version.json bump — server installer only, APK unchanged).

@@ -49,7 +49,15 @@ while true; do
     curl -s -X POST -H 'content-type: application/json' \
       --data "{\"key\":\"$(cat /srv/ucloud/key)\",\"url\":\"$U\",\"lan\":\"$LAN\"}" \
       https://ucloud-dl.pages.dev/set > /dev/null || true
-    wait $CF
+    # Watchdog: a quick tunnel can hang with cloudflared still alive (dead URL,
+    # live process). Probe our own URL every minute; 3 misses -> kill -> fresh URL.
+    FAIL=0
+    while kill -0 $CF 2>/dev/null; do
+      sleep 60
+      if curl -s -m 10 -o /dev/null "$U/api/health"; then FAIL=0; else FAIL=$((FAIL+1)); fi
+      [ $FAIL -ge 3 ] && { kill $CF 2>/dev/null; break; }
+    done
+    wait $CF 2>/dev/null
   else
     sleep 5
   fi
