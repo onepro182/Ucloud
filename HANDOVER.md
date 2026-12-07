@@ -142,3 +142,7 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 
 ## PingGCDP v1.0.3 (2026-12-07)
 - Installer kills leftover processes via taskkill /F /T by image name. Live on /u/pinggcdp/.
+
+## v26 (2026-12-07) - Mechanical cassette buttons
+- Deck buttons: Web Audio "clack" + press-down animation + navigator.vibrate on Android.
+- APK build 0d216ad live. PWA live (version.json=26).
