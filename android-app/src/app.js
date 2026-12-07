@@ -96,7 +96,8 @@ export function mountApp(ctx) {
     } catch (err) { say('Erreur suppression: ' + (err.message || err)); }
   }
   function openLocal(m) {
-    const srv = items.find(i => i.name === m.name && String(i.taken) === String(m.taken));
+    let srv = items.find(i => i.name === m.name && String(i.taken) === String(m.taken));
+    if (!srv) { const same = items.filter(i => i.name === m.name); if (same.length === 1) srv = same[0]; }
     openViewer((String(m.mime || '').startsWith('video') ? '<video controls autoplay src="' + cs(m.uri) + '"></video>' : '<img src="' + cs(m.uri) + '">')
       + (srv ? '<button id="delb" style="position:absolute;bottom:18px;right:14px;background:#b3261e;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">🗑</button>' : ''));
     const db = document.getElementById('delb'); if (db) db.onclick = e => { e.stopPropagation(); deleteItem(srv); };
