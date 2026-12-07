@@ -315,6 +315,7 @@ export function mountApp(ctx) {
     pidx = (i + playlist.length) % playlist.length;
     const t = playlist[pidx];
     if (!audio) { audio = new Audio(); audio.onended = () => playTrack(pidx + 1); audio.onplay = paintPlayer; audio.onpause = paintPlayer; }
+    audio.onerror = () => say('Erreur lecture: ' + t.n + ' (mets le serveur à jour)');
     audio.src = base + '/api/music-file/' + t.p.split('/').map(encodeURIComponent).join('/') + '?token=' + T;
     audio.play().catch(() => {});
     paintPlayer();

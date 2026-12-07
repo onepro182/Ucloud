@@ -192,7 +192,7 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/music' && req.method === 'GET') return json(res, 200, { tracks: scanMusic() });
       const mm = url.pathname.match(/^\/api\/music-file\/(.+)$/);
       if (mm && req.method === 'GET') { // stream music with Range (for the player)
-        const rel = mm[1]; const full = path.join(FILES, 'music', rel);
+        const rel = decodeURIComponent(mm[1]); const full = path.join(FILES, 'music', rel);
         if (!full.startsWith(path.join(FILES, 'music') + path.sep) || !fs.existsSync(full)) return json(res, 404, { error: 'not found' });
         const mime = MIME[path.extname(full).toLowerCase()] || 'application/octet-stream';
         const size = fs.statSync(full).size;
@@ -206,7 +206,7 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/videos' && req.method === 'GET') return json(res, 200, { tracks: scanVideos() });
       const vm = url.pathname.match(/^\/api\/video-file\/(.+)$/);
       if (vm && req.method === 'GET') { // stream video with Range (for the player)
-        const rel = vm[1]; const full = path.join(FILES, 'video', rel);
+        const rel = decodeURIComponent(vm[1]); const full = path.join(FILES, 'video', rel);
         if (!full.startsWith(path.join(FILES, 'video') + path.sep) || !fs.existsSync(full)) return json(res, 404, { error: 'not found' });
         const mime = MIME[path.extname(full).toLowerCase()] || 'application/octet-stream';
         const size = fs.statSync(full).size;
