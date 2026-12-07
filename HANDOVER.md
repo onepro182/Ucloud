@@ -93,3 +93,7 @@ Jamal a validé les 7 correctifs de l'audit. ZIP publié : ucloud-dl.pages.dev/u
 - change-password.html + action change_password ; flag must_change_password si admin/admin
 - autobackup quotidien (api/autobackup.php + backup_lib.php partagé) -> Backups/, 14 conservés
 - cookies session fixés avant session_start ; pas de php -l en sandbox : revue manuelle, Jamal teste
+
+## Ucloud v18 (7 déc 2026)
+- Téléchargements repris après interruption : l'app télécharge par morceaux de 4 Mo (Range, déjà supporté par le serveur) dans dl-<id>.part en cache ; une coupure reprend où ça s'est arrêté. Le .part est supprimé après enregistrement dans la galerie.
+- Données serveur Ubuntu : /srv/ucloud (photos/vidéos dans /srv/ucloud/files, base dans /srv/ucloud). Taille : `du -sh /srv/ucloud`.
