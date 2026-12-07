@@ -1,1 +1,1 @@
-{"version": 17, "notes": "La synchro reprend où elle s'était arrêtée (plus de redémarrage à zéro)."}
+{"version": 18, "notes": "Les téléchargements reprennent où ils s'étaient arrêtés (plus de redémarrage à zéro si coupé)."}

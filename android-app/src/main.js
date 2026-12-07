@@ -275,12 +275,30 @@ async function start() {
   try { Camera.requestPermissions({ permissions: ['camera'] }); } catch (e) {}
   doneCache = await doneSet();
   const c = { base: S, token: T, downloadNative: async (it) => {
-    const r = await fetch(S + '/api/file/' + it.id + '?token=' + T);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const b = await r.blob();
-    const b64 = await new Promise((ok2, ko2) => { const fr = new FileReader(); fr.onload = () => ok2(String(fr.result).split(',')[1]); fr.onerror = ko2; fr.readAsDataURL(b); });
-    const f = await Filesystem.writeFile({ path: 'dl-' + it.id, data: b64, directory: Directory.Cache });
+    // Chunked download with resume: partial file kept as dl-<id>.part in cache,
+    // interrupted downloads continue where they stopped (server supports Range).
+    const CHUNK = 4 * 1024 * 1024;
+    const part = 'dl-' + it.id + '.part';
+    const head = await fetch(S + '/api/file/' + it.id + '?token=' + T, { headers: { Range: 'bytes=0-0' } });
+    if (!head.ok && head.status !== 206) throw new Error('HTTP ' + head.status);
+    const total = Number(String(head.headers.get('content-range') || '/0').split('/')[1]);
+    let have = 0;
+    try { const st = await Filesystem.stat({ path: part, directory: Directory.Cache }); have = st.size; } catch (e) {}
+    if (have > 0 && have < total) slog('Reprise: ' + it.name);
+    if (have >= total) { await Filesystem.deleteFile({ path: part, directory: Directory.Cache }).catch(() => {}); have = 0; }
+    while (have < total) {
+      const end = Math.min(have + CHUNK - 1, total - 1);
+      const r = await fetch(S + '/api/file/' + it.id + '?token=' + T, { headers: { Range: 'bytes=' + have + '-' + end } });
+      if (!r.ok && r.status !== 206) throw new Error('HTTP ' + r.status);
+      const b = await r.blob();
+      const b64 = await new Promise((ok2, ko2) => { const fr = new FileReader(); fr.onload = () => ok2(String(fr.result).split(',')[1]); fr.onerror = ko2; fr.readAsDataURL(b); });
+      if (have === 0) { await Filesystem.writeFile({ path: part, data: b64, directory: Directory.Cache }); }
+      else { await Filesystem.appendFile({ path: part, data: b64, directory: Directory.Cache }); }
+      have += b.size;
+    }
+    const f = await Filesystem.getUri({ path: part, directory: Directory.Cache });
     await mediaPlugin().saveToGallery({ path: f.uri.replace('file://', ''), name: it.name, mime: it.mime || 'application/octet-stream' });
+    await Filesystem.deleteFile({ path: part, directory: Directory.Cache }).catch(() => {});
   }, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); }, onSettings: renderSettings, localMedia: localMediaCached, isSynced };
   mountApp(c);
   ctxRef = c; c.say = slog;
