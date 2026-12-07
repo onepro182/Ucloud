@@ -21,8 +21,15 @@ jobs:
           npm run bundle
           npx cap add android
           npx cap sync android
+      - name: Decode signing keystore (secret only, never committed)
+        working-directory: android-app
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: echo "$KEYSTORE_B64" | base64 -d > /tmp/ucloud.keystore
       - name: Permissions + share target in manifest, native plugin, stable signing
         working-directory: android-app
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           VER=$(jq -r .version ../pages-ucloud-dl/version.json)
           sed -i "s/versionName \"1.0\"/versionName \"$VER\"/" android/app/build.gradle
@@ -49,7 +56,9 @@ jobs:
           io.open(m, 'w').write(s)
           g = 'android/app/build.gradle'
           s = io.open(g).read()
-          sign = 'android {\n    signingConfigs {\n        debug {\n            storeFile file(\'../../keystore/ucloud.keystore\')\n            storePassword \'ucloud123\'\n            keyAlias \'ucloud\'\n            keyPassword \'ucloud123\'\n        }\n    }'
+          import os
+          kpw = os.environ['KEYSTORE_PASSWORD']
+          sign = 'android {\n    signingConfigs {\n        debug {\n            storeFile file(\'/tmp/ucloud.keystore\')\n            storePassword \'' + kpw + '\'\n            keyAlias \'ucloud\'\n            keyPassword \'' + kpw + '\'\n        }\n    }'
           assert 'signingConfigs' not in s and 'android {' in s
           s = s.replace('android {', sign, 1)
           io.open(g, 'w').write(s)
