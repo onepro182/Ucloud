@@ -364,8 +364,20 @@ export function mountApp(ctx) {
     bar.innerHTML = '<div class="cassette' + (playing ? ' playing' : '') + '">'
       + '<div class="clabel">' + esc(t.n) + '</div>'
       + '<div class="cwin"><div class="reel"></div><div class="ctape"></div><div class="reel"></div></div>'
-      + '<div class="ctns"><button id="pprev">⏮</button><button id="pplay">' + (playing ? '⏸' : '▶') + '</button><button id="pnext">⏭</button><button id="pstop">⏹</button></div>'
+      + '<div class="ctns"><button id="pprev">⏮</button><button id="pplay">' + (playing ? '⏸' : '▶') + '</button><button id="pnext">⏭</button><button id="pstop">⏹</button>' + (t.p ? '<button id="pdel" style="color:#ff8080">🗑</button>' : '') + '</div>'
       + '</div>';
+    if (t.p) { const pd = bar.querySelector('#pdel'); if (pd) pd.onclick = async e => {
+      e.stopPropagation();
+      if (!confirm('Supprimer « ' + t.n + ' » du serveur ? Cette action est définitive.')) return;
+      try {
+        const r = await fetch(base + '/api/music-file/' + t.p.split('/').map(encodeURIComponent).join('/'), { method: 'DELETE', headers: H() });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        say('Supprimé du serveur: ' + t.n);
+        if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+        pidx = -1; playlist = [];
+        paintPlayer(); render();
+      } catch (err) { say('Erreur suppression: ' + (err.message || err)); }
+    }; }
     bar.querySelector('#pplay').onclick = () => { clack(); if (audio) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); paintPlayer(); } };
     bar.querySelector('#pprev').onclick = () => { clack(); playTrack(pidx - 1); };
     bar.querySelector('#pnext').onclick = () => { clack(); playTrack(pidx + 1); };
