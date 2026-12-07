@@ -62,3 +62,8 @@
 - Sync resume fix. Root cause: the done-set was keyed to the server URL (doneFor = S), and the tunnel URL changes on every server restart + LAN vs 4G differ, so the done-set was wiped and sync restarted from zero. Now keyed by account token; plus sync cross-checks the server item list (name+date, /api/items?limit=10000) so anything already uploaded is skipped even after a reinstall.
 - server.js: /api/items accepts a limit param (cap 10000).
 - version.json = 17 (includes v16 download feature).
+
+## PingSend (7 dec 2026)
+- Jamal wanted to hand over PC folders without GitHub. Solution: portable exe PingSend.exe (Go, source in the task agent's workspace home: ~/pingsend-build/main.go) + private Cloudflare KV behind Worker "pingsend" (~/pingsend-build/worker.js, URL https://pingsend.sbmpr.workers.dev). Bearer key baked into both; a copy is in the workspace home file ~/.pingsend-key (chmod 600). Never commit the key (this repo is public at times).
+- Download served from Pages: /u/PingSend.exe. IMPORTANT: /tmp/deploy rebuilds from pages-ucloud-dl/ drop it; always copy ~/PingSend.exe into /tmp/deploy/u/ before each Pages deploy.
+- Free KV limits: 1 GB total, 1000 writes/day, 20 MB max per file (app skips bigger). Sync: sha256-compare every 60s, mirror delete.
