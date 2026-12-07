@@ -167,3 +167,7 @@ Remote phone access uses the free cloudflared quick tunnel; tunnel.sh publishes 
 - Delete from the app: red trash button in the photo/video viewer (openServer in android-app/src/app.js) - confirm("... definitive.") then DELETE /api/file/<id> and reload. Multi-select delete (long-press) already existed.
 - FIX: pages-ucloud-dl/app/app.js and server/public/app.js were stale copies of the ANDROID iife bundle (no exports) - the web PWA's `import { mountApp }` was broken. Both are now built with `npx esbuild src/app.js --bundle --minify --format=esm`. Rebuild both whenever src/app.js changes; android bundle stays `npm run bundle` (src/main.js).
 - APK: CI run for sha 35c324c2, release `latest` asset 9165978 bytes deployed to /u/Ucloud.apk; version.json=30.
+
+## PingGCDP v1.0.5 (7 dec 2026, live)
+- "Cannot be closed" root cause: NSIS oneClick installer detected its own process (PingGCDP-Setup.exe) as the running app. Fix: installer renamed GF-Setup-<ver>.exe; publish glob fixed to dist/GF-Setup-*.exe (first CI run failed only on that glob).
+- Release `latest` (sha c31bda06): GF-Setup-1.0.5.exe + PingGCDP-1.0.5-win.zip (portable). Proxied at /u/pinggcdp/PingGCDP-Setup.exe and /u/pinggcdp/PingGCDP-portable.zip - both verified 200.
