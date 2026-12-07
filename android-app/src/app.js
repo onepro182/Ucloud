@@ -85,7 +85,22 @@ export function mountApp(ctx) {
     v.innerHTML = html + '<div style="position:absolute;top:10px;right:14px;font-size:28px">✕</div>';
     v.onclick = e => { if (e.target.tagName !== 'VIDEO' && e.target.tagName !== 'A') { v.style.display = 'none'; v.innerHTML = ''; } };
   }
-  function openLocal(m) { openViewer(String(m.mime || '').startsWith('video') ? '<video controls autoplay src="' + cs(m.uri) + '"></video>' : '<img src="' + cs(m.uri) + '">'); }
+  async function deleteItem(it) {
+    if (!confirm('Supprimer « ' + it.name + ' » du serveur ? Cette action est définitive.')) return;
+    try {
+      const r = await fetch(base + '/api/file/' + it.id, { method: 'DELETE', headers: H() });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const v = document.getElementById('view'); v.style.display = 'none'; v.innerHTML = '';
+      say('Supprimé du serveur: ' + it.name);
+      load();
+    } catch (err) { say('Erreur suppression: ' + (err.message || err)); }
+  }
+  function openLocal(m) {
+    const srv = items.find(i => i.name === m.name && String(i.taken) === String(m.taken));
+    openViewer((String(m.mime || '').startsWith('video') ? '<video controls autoplay src="' + cs(m.uri) + '"></video>' : '<img src="' + cs(m.uri) + '">')
+      + (srv ? '<button id="delb" style="position:absolute;bottom:18px;right:14px;background:#b3261e;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">🗑</button>' : ''));
+    const db = document.getElementById('delb'); if (db) db.onclick = e => { e.stopPropagation(); deleteItem(srv); };
+  }
   async function downloadOne(it) {
     if (ctx.downloadNative) { say('Téléchargement: ' + it.name + '...'); await ctx.downloadNative(it); say('Enregistré sur le téléphone: ' + it.name); }
     else { const a = document.createElement('a'); a.href = srcOf(it); a.download = it.name; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); }
@@ -96,17 +111,7 @@ export function mountApp(ctx) {
     openViewer(body + '<button id="dlb" style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:15px">⬇ Enregistrer sur le téléphone</button>'
       + '<button id="delb" style="position:absolute;bottom:18px;right:14px;background:#b3261e;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">🗑</button>');
     const b = document.getElementById('dlb'); if (b) b.onclick = async e => { e.stopPropagation(); try { await downloadOne(it); } catch (err) { say('Erreur téléchargement: ' + (err.message || err)); } };
-    const db = document.getElementById('delb'); if (db) db.onclick = async e => {
-      e.stopPropagation();
-      if (!confirm('Supprimer « ' + it.name + ' » du serveur ? Cette action est définitive.')) return;
-      try {
-        const r = await fetch(base + '/api/file/' + it.id, { method: 'DELETE', headers: H() });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const v = document.getElementById('view'); v.style.display = 'none'; v.innerHTML = '';
-        say('Supprimé du serveur: ' + it.name);
-        load();
-      } catch (err) { say('Erreur suppression: ' + (err.message || err)); }
-    };
+    const db = document.getElementById('delb'); if (db) db.onclick = e => { e.stopPropagation(); deleteItem(it); };
   }
   let selMode = false; const sel = new Set();
   function paintBar() {

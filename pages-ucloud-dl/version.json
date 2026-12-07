@@ -1,1 +1,1 @@
-{"version": 30, "notes": "Supprimer une photo/video depuis sa fiche (bouton poubelle rouge, avec confirmation)."}
+{"version": 31, "notes": "Bouton poubelle aussi sur les photos du telephone deja synchronisees (supprime la copie du serveur)."}
