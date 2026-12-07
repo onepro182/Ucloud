@@ -171,3 +171,6 @@ Remote phone access uses the free cloudflared quick tunnel; tunnel.sh publishes 
 ## PingGCDP v1.0.5 (7 dec 2026, live)
 - "Cannot be closed" root cause: NSIS oneClick installer detected its own process (PingGCDP-Setup.exe) as the running app. Fix: installer renamed GF-Setup-<ver>.exe; publish glob fixed to dist/GF-Setup-*.exe (first CI run failed only on that glob).
 - Release `latest` (sha c31bda06): GF-Setup-1.0.5.exe + PingGCDP-1.0.5-win.zip (portable). Proxied at /u/pinggcdp/PingGCDP-Setup.exe and /u/pinggcdp/PingGCDP-portable.zip - both verified 200.
+
+## v31 (7 dec 2026, live)
+- Jamal on v30 saw no delete: the v30 button was only in the SERVER viewer ("Sur le serveur seulement" / server albums); tapping a photo in the Photos gallery opens the LOCAL viewer which had no delete. v31: openLocal shows the red trash button when the photo is synced (matched to server item by name|taken); deletes the server copy. deleteItem() shared by both viewers. Multi-select delete (long-press) unchanged. version.json=31.
