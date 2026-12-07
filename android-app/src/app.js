@@ -37,7 +37,7 @@ export function mountApp(ctx) {
     return;
   }
   const base = ctx.base || '', T = ctx.token; const H = () => ({ authorization: 'Bearer ' + T });
-  root.innerHTML = `<header class="bar"><b>Ucloud</b><span id="syncst" class="chip"></span></header>
+  root.innerHTML = `<header class="bar"><b>Ucloud</b><span style="font-size:11px;color:#9fb3ff;margin-left:6px">v${esc(String(ctx.version || '?'))}</span><span id="syncst" class="chip"></span></header>
    <main id="main"></main>
    <div id="fabm" class="fabm" style="display:none">
      <button data-a="up">⬆️&nbsp; Envoyer des fichiers</button>
@@ -99,7 +99,7 @@ export function mountApp(ctx) {
     let srv = items.find(i => i.name === m.name && String(i.taken) === String(m.taken));
     if (!srv) { const same = items.filter(i => i.name === m.name); if (same.length === 1) srv = same[0]; }
     openViewer((String(m.mime || '').startsWith('video') ? '<video controls autoplay src="' + cs(m.uri) + '"></video>' : '<img src="' + cs(m.uri) + '">')
-      + (srv ? '<button id="delb" style="position:absolute;bottom:18px;right:14px;background:#b3261e;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">🗑</button>' : ''));
+      + (srv ? '<button id="delb" style="position:absolute;bottom:18px;right:14px;background:#b3261e;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">🗑 Supprimer</button>' : ''));
     const db = document.getElementById('delb'); if (db) db.onclick = e => { e.stopPropagation(); deleteItem(srv); };
   }
   async function downloadOne(it) {
@@ -110,7 +110,7 @@ export function mountApp(ctx) {
     const body = it.kind === 'photo' ? '<img src="' + srcOf(it) + '">' : it.kind === 'video' ? '<video controls autoplay src="' + srcOf(it) + '"></video>'
       : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleString('fr-FR') + '</p></div>';
     openViewer(body + '<button id="dlb" style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:15px">⬇ Enregistrer sur le téléphone</button>'
-      + '<button id="delb" style="position:absolute;bottom:18px;right:14px;background:#b3261e;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">🗑</button>');
+      + '<button id="delb" style="position:absolute;bottom:18px;right:14px;background:#b3261e;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">🗑 Supprimer</button>');
     const b = document.getElementById('dlb'); if (b) b.onclick = async e => { e.stopPropagation(); try { await downloadOne(it); } catch (err) { say('Erreur téléchargement: ' + (err.message || err)); } };
     const db = document.getElementById('delb'); if (db) db.onclick = e => { e.stopPropagation(); deleteItem(it); };
   }
@@ -227,7 +227,7 @@ export function mountApp(ctx) {
         const paintTracks = d => {
           const arr = byD[d];
           m.innerHTML = '<h3 style="margin:6px 2px 10px;font-size:14px;color:#9fb3ff"><span id="mbck" style="cursor:pointer;color:#3b6cff">← Dossiers</span> · 📁 ' + esc(d) + '</h3><div class="flist">'
-            + arr.map(t => '<div class="frow mrow" data-i="' + playlist.indexOf(t) + '"><span class="fi">🎵</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div><span class="fi mdel" data-d="' + playlist.indexOf(t) + '" style="cursor:pointer;color:#ff8080">🗑</span></div>').join('') + '</div>';
+            + arr.map(t => '<div class="frow mrow" data-i="' + playlist.indexOf(t) + '"><span class="fi">🎵</span><div><div>' + esc(t.n) + '</div><small>' + fmtSize(t.size) + '</small></div><span class="fi mdel" data-d="' + playlist.indexOf(t) + '" style="cursor:pointer;color:#fff;background:#b3261e;border-radius:6px;padding:4px 8px;font-size:12px">🗑 Suppr.</span></div>').join('') + '</div>';
           m.querySelector('#mbck').onclick = paintFolders;
           m.querySelectorAll('.mrow').forEach(x => x.onclick = () => playTrack(Number(x.dataset.i)));
           m.querySelectorAll('.mdel').forEach(x => x.onclick = async e => {
@@ -364,7 +364,7 @@ export function mountApp(ctx) {
     bar.innerHTML = '<div class="cassette' + (playing ? ' playing' : '') + '">'
       + '<div class="clabel">' + esc(t.n) + '</div>'
       + '<div class="cwin"><div class="reel"></div><div class="ctape"></div><div class="reel"></div></div>'
-      + '<div class="ctns"><button id="pprev">⏮</button><button id="pplay">' + (playing ? '⏸' : '▶') + '</button><button id="pnext">⏭</button><button id="pstop">⏹</button>' + (t.p ? '<button id="pdel" style="color:#ff8080">🗑</button>' : '') + '</div>'
+      + '<div class="ctns"><button id="pprev">⏮</button><button id="pplay">' + (playing ? '⏸' : '▶') + '</button><button id="pnext">⏭</button><button id="pstop">⏹</button>' + (t.p ? '<button id="pdel" style="color:#ff8080;font-size:12px">🗑 Suppr.</button>' : '') + '</div>'
       + '</div>';
     if (t.p) { const pd = bar.querySelector('#pdel'); if (pd) pd.onclick = async e => {
       e.stopPropagation();

@@ -299,7 +299,7 @@ async function start() {
     const f = await Filesystem.getUri({ path: part, directory: Directory.Cache });
     await mediaPlugin().saveToGallery({ path: f.uri.replace('file://', ''), name: it.name, mime: it.mime || 'application/octet-stream' });
     await Filesystem.deleteFile({ path: part, directory: Directory.Cache }).catch(() => {});
-  }, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); }, onSettings: renderSettings, localMedia: localMediaCached, isSynced };
+  }, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); }, onSettings: renderSettings, localMedia: localMediaCached, isSynced, version: INSTALLED };
   mountApp(c);
   ctxRef = c; c.say = slog;
   get('synclog').then(j => { try { const a = JSON.parse(j || '[]'); if (a.length) c.say(a[a.length - 1].m); } catch (e) {} });
