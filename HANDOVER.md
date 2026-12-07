@@ -189,3 +189,7 @@ Remote phone access uses the free cloudflared quick tunnel; tunnel.sh publishes 
 ## v34 (7 dec 2026, live)
 - Jamal on "v33" still saw no delete button on his Xiaomi. Suspect: he reads the version from the update PROMPT ("Nouvelle version 33") while the old build keeps running. v34: the app header itself shows the version ("Ucloud v34" top-left, ctx.version passed from main.js INSTALLED) so what he runs is unambiguous; delete buttons are now text: "Supprimer" in the photo viewer, "Suppr." on music rows + the player bar.
 - Verified live in the cloud browser against /app/test-ui.html (stub page, removed after): header v34, mdel x2, pdel, delb all render with text. APK assets/public/app.js grep-verified too.
+
+## PingSend rollback fix (7 dec 2026, 19:00)
+- Live pingsend-version.json had rolled back to 2 and /u/PingSend.exe to the pre-v6 build: pages-ucloud-dl/u/pingsend-version.json in the repo was a stale copy ({"version":2}) and ~/PingSend.exe was the old build; every Ucloud redeploy re-copied them over the live v6 files. Fixed: repo manifest=6, ~/PingSend.exe = v6 build (from ~/pingsend-build/PingSend.exe), deployed, verified live (manifest 6, exe 6446080). PingSend.zip already had v6 inside. RULE: after any PingSend release, update BOTH ~/PingSend.exe and pages-ucloud-dl/u/pingsend-version.json in the repo before the next deploy.
+- Worker pingsend.sbmpr.workers.dev verified live: old shared key 403 everywhere, upload key PUT-only, no-auth 403. Probe file cleaned up with admin key.
