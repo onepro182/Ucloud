@@ -206,3 +206,11 @@ Remote phone access uses the free cloudflared quick tunnel; tunnel.sh publishes 
 - app v36 (APK md5 adb66e9c7847744da717f032d6526249): delete failures now show a real alert "Suppression impossible: ... - le serveur doit etre mis a jour." in all 3 delete handlers (viewer/local photo/music) instead of silent fail.
 - Jamal answer: server CANNOT be updated from his phone (tunnel is HTTP-only to app port, no exec; SSH only on home wifi). One last manual installer run at home, then self-update takes over.
 - RULE: bump SERVER_VERSION in server.js + /u/server-version.json together when server behavior changes.
+
+## v37 (2026-12-08, commit dc0b888)
+- Jamal request: iCloud-gallery-style multi-select in photos (share / delete / move to album).
+- app.js: selection keys now prefixed (S: server, L: local); long-press works on LOCAL photos too (photos tab + album detail). Selection bar: Partager / Telecharger / Album / Supprimer / Annuler. Share: local URIs direct, server items downloaded to cache first. Delete: local via native deleteMedia (system confirm), server via DELETE API, failures get explicit alert. Album move: server items only (explains otherwise). Viewer: Share button added (local + server).
+- main.js: downloadToCache() extracted (returns cache path); ctx gains shareNative, deleteLocal, downloadToCache.
+- native/UcloudMediaPlugin.java: new shareFiles() PluginMethod (ACTION_SEND_MULTIPLE + FileProvider for cache files).
+- NOTE: server-side delete/album still need Jamal's server update (his server predates v19). Share + local delete work TODAY.
+- WORKSPACE RESET NOTE (2026-12-08): both boxes lost ~/Ucloud, tokens. Re-cloned; vault tokens now restored via `tools vault write-file` (GitHub RH_CONNECT token, Cloudflare API token both have sandbox_access).
