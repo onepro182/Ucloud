@@ -165,6 +165,31 @@ public class UcloudMediaPlugin extends Plugin {
     } catch (Exception e) { pendingDeleteCall = null; call.reject(String.valueOf(e.getMessage()), e); }
   }
 
+  @PluginMethod
+  public void shareFiles(PluginCall call) {
+    try {
+      JSArray items = call.getArray("items");
+      java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+      if (items != null) {
+        for (int i = 0; i < items.length(); i++) {
+          org.json.JSONObject o = items.getJSONObject(i);
+          String u = o.optString("uri", "");
+          String path = o.optString("path", "");
+          if (u.length() > 0) uris.add(Uri.parse(u));
+          else if (path.length() > 0) uris.add(androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", new java.io.File(path)));
+        }
+      }
+      if (uris.isEmpty()) { call.reject("rien a partager"); return; }
+      android.content.Intent it = new android.content.Intent(uris.size() == 1 ? android.content.Intent.ACTION_SEND : android.content.Intent.ACTION_SEND_MULTIPLE);
+      it.setType("*/*");
+      if (uris.size() == 1) it.putExtra(android.content.Intent.EXTRA_STREAM, uris.get(0));
+      else it.putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris);
+      it.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      getActivity().startActivity(android.content.Intent.createChooser(it, "Partager"));
+      call.resolve();
+    } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); }
+  }
+
   private void doList(PluginCall call) {
     try {
       int limit = call.getInt("limit", 5000);

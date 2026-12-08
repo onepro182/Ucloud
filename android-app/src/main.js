@@ -274,7 +274,7 @@ async function start() {
   $('login').style.display = 'none'; $('app').style.display = 'block';
   try { Camera.requestPermissions({ permissions: ['camera'] }); } catch (e) {}
   doneCache = await doneSet();
-  const c = { base: S, token: T, downloadNative: async (it) => {
+  const downloadToCache = async (it) => {
     // Chunked download with resume: partial file kept as dl-<id>.part in cache,
     // interrupted downloads continue where they stopped (server supports Range).
     const CHUNK = 4 * 1024 * 1024;
@@ -297,8 +297,12 @@ async function start() {
       have += b.size;
     }
     const f = await Filesystem.getUri({ path: part, directory: Directory.Cache });
-    await mediaPlugin().saveToGallery({ path: f.uri.replace('file://', ''), name: it.name, mime: it.mime || 'application/octet-stream' });
-    await Filesystem.deleteFile({ path: part, directory: Directory.Cache }).catch(() => {});
+    return f.uri.replace('file://', '');
+  };
+  const c = { base: S, token: T, downloadToCache, shareNative: async (items) => { await mediaPlugin().shareFiles({ items }); }, deleteLocal: async (uris) => { await mediaPlugin().deleteMedia({ uris }); }, downloadNative: async (it) => {
+    const path = await downloadToCache(it);
+    await mediaPlugin().saveToGallery({ path, name: it.name, mime: it.mime || 'application/octet-stream' });
+    await Filesystem.deleteFile({ path: 'dl-' + it.id + '.part', directory: Directory.Cache }).catch(() => {});
   }, onLogout: async () => { try { const P = syncPlugin(); if (P) await P.stop(); } catch (e) {} await set('tok', ''); location.reload(); }, onSettings: renderSettings, localMedia: localMediaCached, isSynced, version: INSTALLED };
   mountApp(c);
   ctxRef = c; c.say = slog;

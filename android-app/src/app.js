@@ -99,8 +99,10 @@ export function mountApp(ctx) {
     let srv = items.find(i => i.name === m.name && String(i.taken) === String(m.taken));
     if (!srv) { const same = items.filter(i => i.name === m.name); if (same.length === 1) srv = same[0]; }
     openViewer((String(m.mime || '').startsWith('video') ? '<video controls autoplay src="' + cs(m.uri) + '"></video>' : '<img src="' + cs(m.uri) + '">')
+      + '<button id="shb" style="position:absolute;bottom:18px;left:14px;background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">↗ Partager</button>'
       + (srv ? '<button id="delb" style="position:absolute;bottom:18px;right:14px;background:#b3261e;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">🗑 Supprimer</button>' : ''));
     const db = document.getElementById('delb'); if (db) db.onclick = e => { e.stopPropagation(); deleteItem(srv); };
+    const shb = document.getElementById('shb'); if (shb) shb.onclick = e => { e.stopPropagation(); shareItems([], [m]); };
   }
   async function downloadOne(it) {
     if (ctx.downloadNative) { say('Téléchargement: ' + it.name + '...'); await ctx.downloadNative(it); say('Enregistré sur le téléphone: ' + it.name); }
@@ -109,9 +111,11 @@ export function mountApp(ctx) {
   function openServer(it) {
     const body = it.kind === 'photo' ? '<img src="' + srcOf(it) + '">' : it.kind === 'video' ? '<video controls autoplay src="' + srcOf(it) + '"></video>'
       : '<div style="background:#111936;padding:20px;border-radius:12px;text-align:center"><p>' + esc(it.name) + '</p><p>' + fmtSize(it.size) + ' · ' + new Date(it.taken).toLocaleString('fr-FR') + '</p></div>';
-    openViewer(body + '<button id="dlb" style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:15px">⬇ Enregistrer sur le téléphone</button>'
+    openViewer(body + '<button id="dlb" style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:15px">⬇ Enregistrer</button>'
+      + '<button id="shb2" style="position:absolute;bottom:18px;left:14px;background:#3b6cff;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">↗</button>'
       + '<button id="delb" style="position:absolute;bottom:18px;right:14px;background:#b3261e;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px">🗑 Supprimer</button>');
     const b = document.getElementById('dlb'); if (b) b.onclick = async e => { e.stopPropagation(); try { await downloadOne(it); } catch (err) { say('Erreur téléchargement: ' + (err.message || err)); } };
+    const shb2 = document.getElementById('shb2'); if (shb2) shb2.onclick = e => { e.stopPropagation(); shareItems([it], []); };
     const db = document.getElementById('delb'); if (db) db.onclick = e => { e.stopPropagation(); deleteItem(it); };
   }
   let selMode = false; const sel = new Set();
@@ -119,29 +123,56 @@ export function mountApp(ctx) {
     let bar = $('selbar');
     if (!selMode) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement('div'); bar.id = 'selbar'; bar.style.cssText = 'position:sticky;top:0;z-index:5;background:#111936;padding:8px;display:flex;gap:10px;align-items:center;border-radius:10px;margin-bottom:6px'; $('main').prepend(bar); }
-    bar.innerHTML = '<button id="seldl" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px">⬇ Télécharger (' + sel.size + ')</button>'
+    bar.innerHTML = '<button id="selsh" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px">↗ Partager (' + sel.size + ')</button>'
+      + '<button id="seldl" style="background:#3b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px">⬇</button>'
       + '<button id="selmv" style="background:#111936;color:#fff;border:1px solid #222c55;border-radius:8px;padding:8px 12px">🗂 Album</button>'
       + '<button id="seldel" style="background:#b3261e;color:#fff;border:0;border-radius:8px;padding:8px 12px">🗑</button>'
       + '<button id="selx" style="background:#444;color:#fff;border:0;border-radius:8px;padding:8px 12px">Annuler</button>';
+    bar.querySelector('#selsh').onclick = async () => { const { srv, loc } = selLists(); await shareItems(srv, loc); selMode = false; sel.clear(); render(); };
     bar.querySelector('#selmv').onclick = async () => {
+      const { srv, loc } = selLists();
+      if (loc.length) { alert('Le déplacement vers un album marche pour les photos du serveur. Les photos du téléphone ne peuvent pas être déplacées ici.'); return; }
       const name = prompt("Nom de l'album (vide = retirer de l'album) :"); if (name === null) return;
-      const list = items.filter(i => sel.has(String(i.id))); let okc = 0;
-      for (const it of list) { try { const r = await fetch(base + '/api/item/' + it.id + '/album', { method: 'PUT', headers: { ...H(), 'content-type': 'application/json' }, body: JSON.stringify({ album: name }) }); if (r.ok) okc++; } catch (e) {} }
-      say(okc + '/' + list.length + ' déplacé(s)'); selMode = false; sel.clear(); load();
+      let okc = 0, fails = 0;
+      for (const it of srv) { try { const r = await fetch(base + '/api/item/' + it.id + '/album', { method: 'PUT', headers: { ...H(), 'content-type': 'application/json' }, body: JSON.stringify({ album: name }) }); if (r.ok) okc++; else fails++; } catch (e) { fails++; } }
+      if (fails) alert('Déplacement impossible pour ' + fails + ' élément(s) - le serveur doit etre mis a jour.');
+      say(okc + '/' + srv.length + ' déplacé(s)'); selMode = false; sel.clear(); load();
     };
     bar.querySelector('#seldel').onclick = async () => {
-      const list = items.filter(i => sel.has(String(i.id)));
-      if (!confirm('Supprimer ' + list.length + ' élément(s) du serveur ? Cette action est définitive.')) return;
-      let okc = 0;
-      for (const it of list) { try { const r = await fetch(base + '/api/file/' + it.id, { method: 'DELETE', headers: H() }); if (r.ok) okc++; } catch (e) {} }
-      say(okc + '/' + list.length + ' supprimé(s)'); selMode = false; sel.clear(); load();
+      const { srv, loc } = selLists();
+      if (!confirm('Supprimer ' + (srv.length + loc.length) + ' élément(s) ? Cette action est définitive.')) return;
+      let okc = 0, fails = 0;
+      if (loc.length && ctx.deleteLocal) { try { await ctx.deleteLocal(loc.map(x => x.uri)); okc += loc.length; } catch (e) { fails += loc.length; } }
+      for (const it of srv) { try { const r = await fetch(base + '/api/file/' + it.id, { method: 'DELETE', headers: H() }); if (r.ok) okc++; else fails++; } catch (e) { fails++; } }
+      if (fails) alert('Suppression impossible pour ' + fails + ' élément(s) - le serveur doit etre mis a jour.');
+      say(okc + ' supprimé(s)'); selMode = false; sel.clear(); load();
     };
-    bar.querySelector('#seldl').onclick = async () => { const list = items.filter(i => sel.has(String(i.id))); let okc = 0; for (const it of list) { try { await downloadOne(it); okc++; } catch (e) {} } say(okc + '/' + list.length + ' enregistré(s)'); selMode = false; sel.clear(); render(); };
+    bar.querySelector('#seldl').onclick = async () => { const { srv } = selLists(); if (!srv.length) { say('Le téléchargement concerne les photos du serveur'); return; } let okc = 0; for (const it of srv) { try { await downloadOne(it); okc++; } catch (e) {} } say(okc + '/' + srv.length + ' enregistré(s)'); selMode = false; sel.clear(); render(); };
     bar.querySelector('#selx').onclick = () => { selMode = false; sel.clear(); render(); };
   }
   function bindCell(d, it) {
-    d.oncontextmenu = e => { e.preventDefault(); selMode = true; sel.add(String(it.id)); d.style.outline = '2px solid #3b6cff'; paintBar(); };
-    d.onclick = () => { if (selMode) { const id = String(it.id); if (sel.has(id)) { sel.delete(id); d.style.outline = ''; } else { sel.add(id); d.style.outline = '2px solid #3b6cff'; } paintBar(); } else openServer(it); };
+    d.oncontextmenu = e => { e.preventDefault(); selMode = true; sel.add('S:' + it.id); d.style.outline = '2px solid #3b6cff'; paintBar(); };
+    d.onclick = () => { if (selMode) { const id = 'S:' + it.id; if (sel.has(id)) { sel.delete(id); d.style.outline = ''; } else { sel.add(id); d.style.outline = '2px solid #3b6cff'; } paintBar(); } else openServer(it); };
+  }
+  function bindCellLocal(d, m) {
+    d.oncontextmenu = e => { e.preventDefault(); selMode = true; sel.add('L:' + m.uri); d.style.outline = '2px solid #3b6cff'; paintBar(); };
+    d.onclick = () => { if (selMode) { const id = 'L:' + m.uri; if (sel.has(id)) { sel.delete(id); d.style.outline = ''; } else { sel.add(id); d.style.outline = '2px solid #3b6cff'; } paintBar(); } else openLocal(m); };
+  }
+  function selLists() {
+    const srv = items.filter(i => sel.has('S:' + i.id));
+    const loc = (local || []).filter(x => sel.has('L:' + x.uri));
+    return { srv, loc };
+  }
+  async function shareItems(srv, loc) {
+    const toShare = loc.map(x => ({ uri: x.uri }));
+    if (srv.length) {
+      say('Préparation du partage (' + srv.length + ' fichier(s) du serveur)...');
+      for (const it of srv) { try { toShare.push({ path: await ctx.downloadToCache(it) }); } catch (e) {} }
+    }
+    if (!toShare.length) { say('Rien à partager (téléchargement impossible)'); return; }
+    if (ctx.shareNative) { try { await ctx.shareNative(toShare); } catch (e) { say('Partage impossible: ' + (e.message || e)); } }
+    else if (navigator.canShare) { try { const fs = []; for (const s2 of toShare) { const b = await (await fetch(s2.uri || ('file://' + s2.path))).blob(); fs.push(new File([b], 'photo.jpg', { type: b.type })); } if (navigator.canShare({ files: fs })) await navigator.share({ files: fs }); } catch (e) {} }
+    else say('Partage non supporté ici');
   }
   function gridLocal(list) {
     let html = '', last = '';
@@ -154,7 +185,7 @@ export function mountApp(ctx) {
       if (local) {
         const serverOnly = items.filter(i => (i.kind === 'photo' || i.kind === 'video') && !local.some(x => x.name === i.name));
         m.innerHTML = (local.length ? gridLocal(local) : '') + (serverOnly.length ? '<h3>☁ Sur le serveur seulement</h3><div class="gal">' + serverOnly.map(serverCell).join('') + '</div>' : (local.length ? '' : '<p class="empty">Aucune photo sur ce téléphone</p>'));
-        m.querySelectorAll('.c[data-l]').forEach(d => d.onclick = () => { if (selMode) return; openLocal(local.find(x => x.uri === d.dataset.l)); });
+        m.querySelectorAll('.c[data-l]').forEach(d => bindCellLocal(d, local.find(x => x.uri === d.dataset.l)));
         m.querySelectorAll('.c[data-s]').forEach(d => bindCell(d, items.find(i => i.id == d.dataset.s)));
       } else {
         const ms = items.filter(i => i.kind === 'photo' || i.kind === 'video');
@@ -174,7 +205,7 @@ export function mountApp(ctx) {
         m.querySelectorAll('.acard').forEach(c => c.onclick = () => {
           const arr = byB[c.dataset.k];
           m.innerHTML = gridLocal(arr);
-          m.querySelectorAll('.c').forEach(d => d.onclick = () => openLocal(arr.find(x => x.uri === d.dataset.l)));
+          m.querySelectorAll('.c').forEach(d => bindCellLocal(d, arr.find(x => x.uri === d.dataset.l)));
         });
       } else {
         const byM = {}; for (const it of items.filter(i => i.kind === 'photo' || i.kind === 'video')) { const k = it.album ? '📁 ' + it.album : new Date(it.taken || 0).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); (byM[k] = byM[k] || []).push(it); }
